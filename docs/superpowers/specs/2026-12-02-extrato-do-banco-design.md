@@ -66,7 +66,7 @@ A URL e a chave publicável do Supabase vêm de `js/config.js`, que já é públ
 5. Para cada item:
    - `GET /items/{id}`: se o status indicar autorização vencida ou erro de login, entra um aviso em `avisos`, por exemplo `{ banco: "Nubank", problema: "autorizacao-vencida" }`, e o item é pulado.
    - `GET /accounts?itemId={id}`: contas do tipo `BANK` e `CREDIT`.
-   - `GET /transactions?accountId=…&from=…&to=…&pageSize=500&page=N`, seguindo todas as páginas.
+   - `GET /v2/transactions?accountId=…&dateFrom=…&dateTo=…`, seguindo o cursor `next` até vir nulo (o `/transactions` antigo responde 410 para aplicação criada depois de 02/06/2026).
 6. Resposta `200` com o cabeçalho `Cache-Control: no-store`:
    ```json
    { "transacoes": [ { "id": "…", "data": "2026-12-01", "descricao": "…", "valor": 42.9, "tipo": "DEBIT", "conta": "CREDIT" } ],

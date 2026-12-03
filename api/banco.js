@@ -2,7 +2,7 @@
 import { SUPABASE_URL, SUPABASE_CHAVE } from "../js/config.js";
 
 const PLUGGY = "https://api.pluggy.ai";
-const DIA = 864e5, PADRAO_DIAS = 40, MAX_DIAS = 90;
+const DIA = 864e5, PADRAO_DIAS = 40, MAX_DIAS = 90, MAX_PAGINAS = 50;   /* 50 × 500 lançamentos por conta: folga para 90 dias */
 const VENCIDO = ["LOGIN_ERROR", "OUTDATED", "WAITING_USER_INPUT"];
 
 const json = (status, corpo) => new Response(JSON.stringify(corpo), {
@@ -40,7 +40,7 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
     const { apiKey } = await ra.json();
     const pegar = async caminho => {
       const r = await f(PLUGGY + caminho, { headers: { "X-API-KEY": apiKey } });
-      if (!r.ok) throw new Error(caminho.split(/[/?]/)[1] + " " + r.status);   /* só o recurso e o status: sem ids no log */
+      if (!r.ok) throw new Error(caminho.split("?")[0].replace(/\/[^/]{20,}/g, "") + " " + r.status);   /* só o recurso e o status: sem ids no log */
       return r.json();
     };
 
@@ -53,12 +53,14 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
       }
       const contas = (await pegar("/accounts?itemId=" + encodeURIComponent(itemId))).results || [];
       for (const c of contas.filter(c => c.type === "BANK" || c.type === "CREDIT")){
-        for (let page = 1, total = 1; page <= total; page++){
-          const p = await pegar(`/transactions?accountId=${encodeURIComponent(c.id)}&from=${from}&to=${to}&pageSize=500&page=${page}`);
-          total = p.totalPages || 1;
+        /* o /transactions antigo dá 410 para aplicação nova: o v2 pagina por cursor, e `next` já vem pronto para colar */
+        let q = `?accountId=${encodeURIComponent(c.id)}&dateFrom=${from}&dateTo=${to}`;
+        for (let n = 0; q && n < MAX_PAGINAS; n++){
+          const p = await pegar("/v2/transactions" + q);
           for (const t of p.results || []) transacoes.push({
             id: t.id, data: dataBR(t.date), descricao: t.description || t.descriptionRaw || "",
             valor: Math.abs(Number(t.amount) || 0), tipo: t.type, conta: c.type });
+          q = p.next ? "?" + p.next.split("?").pop() : null;
         }
       }
     }
