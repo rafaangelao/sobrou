@@ -3,17 +3,30 @@ import { normalizar } from "./base.js";
 
 export const INTERVALO_BUSCA = 6 * 60 * 60 * 1000;   /* o Meu Pluggy só atualiza uma vez por dia */
 
-/* saída negativa, entrada positiva.
-   shortcut: a regra usa só o campo `tipo` (DEBIT/CREDIT); confirmar na sondagem (Task 6) e ajustar aqui se o Pluggy fugir disso */
+/* saída negativa, entrada positiva, pelo `tipo` (DEBIT/CREDIT): o sinal de `amount` muda entre conta e cartão.
+   `desmarcar` = vem desmarcado na conferência, porque não é gasto nem renda. */
 export function paraBrutos(transacoes){
-  const out = [];
+  const out = [], conta = [];
   for (const t of transacoes || []){
     const valor = Math.abs(Number(t.valor));
     if (!t.id || !t.data || !Number.isFinite(valor) || valor === 0) continue;
     const descricao = String(t.descricao || "").trim() || "Sem descrição";
-    /* no cartão, a fatura paga entra como crédito: o gasto já veio compra por compra */
-    if (t.conta === "CREDIT" && t.tipo === "CREDIT" && normalizar(descricao).includes("pagamento")) continue;
-    out.push({ data: t.data, descricao, valor: t.tipo === "CREDIT" ? valor : -valor, bancoId: String(t.id) });
+    const norma = normalizar(descricao);
+    /* no cartão, a fatura paga entra como crédito ("Pagamento recebido", "PAGAMENTO TRANSPORTE"): o gasto já veio compra por compra */
+    if (t.conta === "CREDIT" && t.tipo === "CREDIT" && norma.includes("pagamento")) continue;
+    const b = { data: t.data, descricao, valor: t.tipo === "CREDIT" ? valor : -valor, bancoId: String(t.id) };
+    if (t.conta === "BANK"){
+      /* fatura paga pela conta (as compras vêm do cartão) e dinheiro indo ou voltando de aplicação */
+      if (norma.includes("fatura") || /\b(aplicacao|resgate)\b/.test(norma)) b.desmarcar = true;
+      else conta.push(b);
+    }
+    out.push(b);
+  }
+  /* Pix entre as próprias contas: saída numa e entrada noutra, mesmo valor no mesmo dia, um para um */
+  const entradas = conta.filter(b => b.valor > 0);
+  for (const s of conta.filter(b => b.valor < 0)){
+    const i = entradas.findIndex(e => e.data === s.data && e.valor === -s.valor);
+    if (i >= 0){ s.desmarcar = entradas[i].desmarcar = true; entradas.splice(i, 1); }
   }
   return out;
 }

@@ -321,7 +321,8 @@ function montarLote(brutos){
     const repetido = fixaJaPaga || estado.lancamentos.some(l =>
       l.data === b.data && Math.abs(l.valor - valor) < 0.005 &&
       (normalizar(l.descricao) === n || (chaveComerciante(l.descricao) && chaveComerciante(l.descricao) === chaveComerciante(b.descricao))));
-    lote.push({ data: b.data, descricao: b.descricao, valor, tipo, categoria, origem, repetido, incluir: !repetido, fixa,
+    /* desmarcar: Pix entre as próprias contas e aplicação, que não são gasto nem renda (js/banco.js) */
+    lote.push({ data: b.data, descricao: b.descricao, valor, tipo, categoria, origem, repetido, incluir: !repetido && !b.desmarcar, fixa,
                 ...(b.bancoId ? { bancoId: b.bancoId } : {}) });
   }
   return lote.sort((a,b) => a.data.localeCompare(b.data));
