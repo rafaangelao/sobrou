@@ -2,11 +2,11 @@
    Arquivos do próprio site: tenta a rede primeiro (assim cada versão nova chega
    na hora) e só usa a cópia guardada quando está offline.
    Fontes e a biblioteca do Supabase: têm versão fixa, então a cópia guardada vale.
-   O que vai para o Supabase (dados e login) nunca passa por aqui. */
-const CACHE = "painel-v4";
+   O que vai para o Supabase (dados e login) e para /api/ (extrato do banco) nunca passa por aqui. */
+const CACHE = "painel-v5";
 const BASE = [
   "/", "/manifest.webmanifest",
-  "/js/painel.js", "/js/base.js", "/js/config.js", "/js/fixas.js", "/js/juntar.js",
+  "/js/painel.js", "/js/base.js", "/js/banco.js", "/js/config.js", "/js/fixas.js", "/js/juntar.js",
   "/js/nuvem.js", "/js/pareamento.js", "/js/rapido.js", "/js/sincronia.js",
   "/js/formato.js", "/js/raiox.js", "/js/icones.js", "/js/navegacao.js", "/js/movimento.js",
   "/js/telas/inicio.js", "/js/telas/extrato.js", "/js/telas/mais.js", "/js/telas/periodo.js",
@@ -30,6 +30,7 @@ self.addEventListener("fetch", ev => {
   const req = ev.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
+  if (url.pathname.startsWith("/api/")) return;   /* extrato do banco nunca vai para o cache */
 
   if (url.origin === location.origin){
     ev.respondWith(redePrimeiro(req, req.mode === "navigate"));
