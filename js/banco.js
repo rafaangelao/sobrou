@@ -1,5 +1,6 @@
 /* Extrato do banco (Meu Pluggy): converte, filtra o que é novo e decide quando buscar. Funções puras. */
 import { normalizar } from "./base.js";
+import { ehPagamentoDaFatura } from "./cartao.js";
 
 export const INTERVALO_BUSCA = 6 * 60 * 60 * 1000;   /* o Meu Pluggy só atualiza uma vez por dia */
 
@@ -12,8 +13,8 @@ export function paraBrutos(transacoes){
     if (!t.id || !t.data || !Number.isFinite(valor) || valor === 0) continue;
     const descricao = String(t.descricao || "").trim() || "Sem descrição";
     const norma = normalizar(descricao);
-    /* no cartão, a fatura paga entra como crédito ("Pagamento recebido", "PAGAMENTO TRANSPORTE"): o gasto já veio compra por compra */
-    if (t.conta === "CREDIT" && t.tipo === "CREDIT" && norma.includes("pagamento")) continue;
+    /* no cartão, a fatura paga não é entrada: o gasto já veio compra por compra */
+    if (t.conta === "CREDIT" && ehPagamentoDaFatura({ tipo: t.tipo, descricao })) continue;
     const b = { data: t.data, descricao, valor: t.tipo === "CREDIT" ? valor : -valor, bancoId: String(t.id) };
     if (t.conta === "BANK"){
       /* fatura paga pela conta (as compras vêm do cartão) e dinheiro indo ou voltando de aplicação */
