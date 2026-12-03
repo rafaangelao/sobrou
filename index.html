@@ -826,6 +826,40 @@ body.desfocando .din{filter:blur(6px)}
   .barra-it[aria-current]{background:color-mix(in srgb,var(--marca) 14%,transparent)}
 }
 .oculto{display:none!important}
+/* aba do Cartão (.cartao já é o bloco de seção: aqui o prefixo é cc-) */
+.cc-pagar-lista{display:grid;gap:10px;margin-top:12px}
+.cc-pagar{display:grid;grid-template-columns:1fr auto;align-items:baseline;gap:2px 12px;padding:12px 14px;border:1px solid var(--linha);border-radius:14px;background:var(--superficie-2)}
+.cc-nome{font-weight:600}
+.cc-valor{font-family:var(--fonte-num);font-size:22px;text-align:right}
+.cc-vence,.cc-dia{grid-column:1/-1;justify-self:start;color:var(--tinta-3);background:none;border:0;padding:0;font:inherit;font-size:13px}
+.cc-vence{cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.cc-vence[data-t="grave"]{color:var(--grave)}
+.cc-dia input{width:64px;margin-left:6px}
+.cc-dia input[aria-invalid="true"]{outline:2px solid var(--grave)}
+.cc-total{margin:12px 0 0;text-align:right;color:var(--tinta-2)}
+.cc-limite{margin-top:12px}
+.cc-limite-txt{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.cc-limite-txt small{color:var(--tinta-3)}
+.cc-barra{height:6px;margin-top:6px;border-radius:99px;background:var(--linha);overflow:hidden}
+.cc-barra i{display:block;height:100%;background:var(--marca)}
+.cc-mes{border-top:1px solid var(--linha);padding:10px 0}
+.cc-mes summary{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;cursor:pointer;list-style:none}
+.cc-mes summary::-webkit-details-marker{display:none}
+.cc-mes-nome{font-weight:600}
+.cc-mes-nome::first-letter{text-transform:uppercase}   /* "novembro de 2026" → "Novembro de 2026"; capitalize subiria o "De" */
+.cc-mes-totais{flex-basis:100%;font-size:13px;color:var(--tinta-2)}
+.cc-mes .tag,.cc-desc .tag{font-size:11px;padding:1px 8px;border-radius:99px;background:var(--superficie-2);color:var(--tinta-3)}
+.cc-mes .tag[data-sit="a-pagar"]{background:var(--marca-suave);color:var(--marca-tinta)}
+.cc-oficial{font-style:normal;font-size:11px;color:var(--bom)}
+.cc-compras h3{margin:10px 0 4px;font-size:12px;letter-spacing:.06em;text-transform:uppercase;color:var(--tinta-3)}
+.cc-compra,.cc-parc{display:flex;gap:10px;align-items:baseline;padding:6px 0;font-size:14px}
+.cc-data{color:var(--tinta-3);font-size:12px;min-width:3.2em}
+.cc-desc{flex:1;min-width:0}
+.cc-desc small,.cc-v small{display:block;font-size:12px;color:var(--tinta-3)}
+.cc-v{text-align:right;white-space:nowrap}
+.cc-prevista{opacity:.6}
+.cc-rodape{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 2px 0;color:var(--tinta-3)}
+.cc-aviso{color:var(--alerta)}
 </style>
 </head>
 <body>

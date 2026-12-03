@@ -7,11 +7,13 @@ import { telaInicio, folhaDetalhe } from "./telas/inicio.js";
 import { telaExtrato, listaExtrato, filtrarExtrato, filtroValido } from "./telas/extrato.js";
 import { telaMais, telaConta, voltarMais } from "./telas/mais.js";
 import { folhaPeriodo, rotuloPeriodo } from "./telas/periodo.js";
+import { telaCartao } from "./telas/cartao.js";
 import { porCategoria, NAO_CORTAR } from "./raiox.js";
 import { semMovimento, desenharFaixa, botaoCheck, comTransicao, arrastarParaFechar, ligarArrastarLinhas, trocarComDesfoque } from "./movimento.js";
 import { lerLinha } from "./rapido.js";
 import * as nuvem from "./nuvem.js";
 import { paraBrutos, soNovos, deveBuscar, marcarRecusadas } from "./banco.js";
+import { lerCopia, diaValido, VERSAO_COPIA } from "./cartao.js";
 import { novoCodigo, urlDeRetorno, codigoDaUrl, pedidoValido } from "./pareamento.js";
 import { sincronizar as sincronizarCom } from "./sincronia.js";
 import { ATE_PADRAO, ultimoMes, parcelaNoMes, ocorrencias, resumoDoMes, mesesDaFaixa,
@@ -39,12 +41,13 @@ const CHAVE_DADOS = "painel-dinheiro:dados";
 const CHAVE_UI    = "painel-dinheiro:ui";
 
 let estado = null;
-let ui = { aba:"inicio", periodo:null, tipoForm:"gasto", cortes:{}, lote:null, busca:"", filtro:"tudo", bancoBrutos:null, bancoMsg:"" };
+let ui = { aba:"inicio", periodo:null, tipoForm:"gasto", cortes:{}, lote:null, busca:"", filtro:"tudo", bancoBrutos:null, bancoMsg:"", cartaoMsg:"", editarDia:null };
 let ultimoNovo = "";
 let sujo = false, publicando = false, falhou = false, timerSync = 0, mudancas = 0;
 let usuario = null;
 let ultimoToqueFixa = 0;   /* "Paguei" e "Desfazer" trocam de lugar: um toque duplo não pode pagar e desfazer */
 const CHAVE_BANCO = "sobrou:bancoEm";
+const CHAVE_CARTAO = "sobrou:cartao", CHAVE_VENC = "sobrou:cartaoVenc";   /* só neste aparelho, nunca na nuvem */
 let bancoDesligado = false, buscandoBanco = false;
 
 function lerLocal(chave){ try { const t = localStorage.getItem(chave); return t ? JSON.parse(t) : null; } catch { return null; } }
@@ -727,8 +730,9 @@ function loteDoBanco(){
 }
 const novosDoBanco = () => loteDoBanco().filter(r => r.incluir).length;
 
-/* busca o extrato no banco; automática respeita 6h por aparelho, manual (botão) não */
-async function buscarDoBanco(manual = false){
+/* busca o extrato no banco; automática respeita 6h por aparelho, manual (botão) não.
+   conferir = false: veio do Atualizar do Cartão, só atualiza a cópia do cartão */
+async function buscarDoBanco(manual = false, conferir = true){
   if (bancoDesligado || buscandoBanco || !usuario || !navigator.onLine) return;
   const agora = Date.now();
   if (!manual && !deveBuscar(lerLocal(CHAVE_BANCO), agora)) return;
@@ -736,25 +740,31 @@ async function buscarDoBanco(manual = false){
   gravarLocal(CHAVE_BANCO, agora);   /* grava mesmo se falhar: não repete a cada abertura */
   try {
     const r = await nuvem.buscarBanco();
-    /* a busca automática só redesenha o Início: redesenhar a Importar apagaria um extrato colado */
+    /* a busca automática só redesenha o Início e o Cartão: redesenhar a Importar apagaria um extrato colado */
     if (r.erro === "nao-configurado"){
       bancoDesligado = true; ui.bancoBrutos = null; ui.bancoMsg = "";
-      if (manual || ui.aba === "inicio") render();
+      const saiu = ui.aba === "cartao";
+      if (saiu) ui.aba = "inicio";
+      if (manual || saiu || ui.aba === "inicio") render();
       return;
     }
     if (r.erro === "nao-autorizado") return;
     if (r.erro){
       ui.bancoMsg = r.mensagem || "Não consegui falar com o banco agora.";
+      ui.cartaoMsg = "Não consegui atualizar agora.";
       if (manual){ torrada(ui.bancoMsg); render(); }
+      else if (ui.aba === "cartao") render();
       return;
     }
     ui.bancoMsg = (r.avisos || []).map(a => `A autorização do ${a.banco} venceu. Renove no Meu Pluggy.`).join(" ");
+    ui.cartaoMsg = "";
+    if (Array.isArray(r.cartoes)) gravarLocal(CHAVE_CARTAO, { versao: VERSAO_COPIA, em: agora, cartoes: r.cartoes });
     ui.bancoBrutos = paraBrutos(r.transacoes);
-    if (manual){
+    if (manual && conferir){
       if (novosDoBanco()){ ui.lote = loteDoBanco(); window.scrollTo({ top: 0, behavior: "smooth" }); }
       else torrada("Nada novo no banco.");
-    }
-    if (manual || ui.aba === "inicio") render();
+    } else if (manual) torrada("Cartão atualizado.");
+    if (manual || ui.aba === "inicio" || ui.aba === "cartao") render();
   } finally { buscandoBanco = false; }
 }
 
@@ -909,8 +919,8 @@ function vazio(t, p){
 }
 
 /* =============================== RENDER ================================= */
-const TITULOS = { inicio:"Olá", extrato:"Extrato", fixas:"Fixas", mais:"Mais", economizar:"Economizar", metas:"Metas", importar:"Importar extrato", conta:"Conta e nuvem" };
-const SEM_PERIODO = ["mais", "conta", "importar"];
+const TITULOS = { inicio:"Olá", extrato:"Extrato", fixas:"Fixas", mais:"Mais", economizar:"Economizar", metas:"Metas", importar:"Importar extrato", conta:"Conta e nuvem", cartao:"Cartão" };
+const SEM_PERIODO = ["mais", "conta", "importar", "cartao"];
 const ROT_BARRA = { inicio:"Início", extrato:"Extrato", fixas:"Fixas", mais:"Mais" };
 
 function fixasAPagar(){
@@ -930,11 +940,14 @@ const TELAS = {
   extrato:    () => (ui.filtro = filtroValido(doPeriodo(), ui.filtro), telaExtrato({ itens: doPeriodo(), hoje: hoje(), busca: ui.busca, filtro: ui.filtro,
                                   rotuloPeriodo: ui.periodo === "tudo" ? "ainda" : "em " + MESES[+ui.periodo.slice(5) - 1] })),
   fixas:      () => abaFixas(),
-  mais:       () => telaMais(),
+  mais:       () => telaMais({ cartao: !bancoDesligado }),
   economizar: () => voltarMais() + abaEconomizar(),
   metas:      () => voltarMais() + abaMetas(),
   importar:   () => voltarMais() + abaImportar(),
   conta:      () => voltarMais() + telaConta({ email: usuario?.email || "", estado: textoEstado() }),
+  cartao:     () => voltarMais() + telaCartao({ copia: lerCopia(lerLocal(CHAVE_CARTAO)), venc: lerLocal(CHAVE_VENC) || {}, hoje: hoje(),
+                                                agora: Date.now(), logado: !!usuario, msg: [ui.cartaoMsg, ui.bancoMsg].filter(Boolean).join(" "),
+                                                editando: ui.editarDia }),
 };
 
 /* a barra é montada uma vez só: assim o destaque desliza em vez de piscar */
@@ -1393,7 +1406,7 @@ document.addEventListener("click", ev => {
       nuvem.sair().catch(() => {});
       usuario = null;
       pintarEstado();
-      if (ui.aba === "conta") render();
+      if (ui.aba === "conta" || ui.aba === "cartao") render();
       torrada("Você saiu. Os dados continuam neste aparelho.");
       break;
     }
@@ -1436,6 +1449,14 @@ document.addEventListener("click", ev => {
     case "ler-extrato": processarExtrato($("#txt-extrato")?.value || ""); break;
     case "cancelar-lote": ui.lote = null; render(); break;
     case "buscar-banco": buscarDoBanco(true); break;
+    case "atualizar-cartao":
+      if (!navigator.onLine){ ui.cartaoMsg = "Não consegui atualizar agora."; render(); }
+      else buscarDoBanco(true, false);
+      break;
+    case "dia-cartao":
+      ui.editarDia = alvo.dataset.id; render();
+      document.querySelector(`[data-venc="${CSS.escape(alvo.dataset.id)}"]`)?.focus();
+      break;
     case "conferir-banco": {
       ui.aba = abaValida("importar"); fecharModal();
       /* uma conferência de arquivo aberta não é trocada pela do banco sem o dono decidir */
@@ -1549,6 +1570,18 @@ document.addEventListener("input", ev => {
 });
 
 document.addEventListener("change", ev => {
+  /* dia do vencimento do cartão: só neste aparelho; o banco não manda o da fatura aberta */
+  const vd = ev.target.closest("[data-venc]");
+  if (vd){
+    const dia = diaValido(vd.value);
+    if (!dia){ vd.setAttribute("aria-invalid", "true"); return; }
+    const v = lerLocal(CHAVE_VENC) || {};
+    v[vd.dataset.venc] = dia;
+    gravarLocal(CHAVE_VENC, v);
+    ui.editarDia = null;
+    render();
+    return;
+  }
   /* revisão do extrato: atualiza só a linha tocada, sem redesenhar a lista */
   const campo = ev.target.closest("[data-linha][data-campo]");
   if (campo && ui.lote){
@@ -1716,7 +1749,7 @@ function esconderEntrar(){ $("#entrar").classList.add("oculto"); }
 async function entrou(u){
   usuario = u;
   /* a tela foi desenhada antes de saber quem entrou; a Importar só redesenha se nada foi colado nela */
-  if (ui.aba === "conta" || (ui.aba === "importar" && !ui.lote && !$("#txt-extrato")?.value)) render();
+  if (ui.aba === "conta" || ui.aba === "cartao" || (ui.aba === "importar" && !ui.lote && !$("#txt-extrato")?.value)) render();
   esconderEntrar();
   pintarEstado();
   await sincronizar();
