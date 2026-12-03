@@ -13,7 +13,7 @@ import { semMovimento, desenharFaixa, botaoCheck, comTransicao, arrastarParaFech
 import { lerLinha } from "./rapido.js";
 import * as nuvem from "./nuvem.js";
 import { paraBrutos, soNovos, deveBuscar, marcarRecusadas } from "./banco.js";
-import { lerCopia, diaValido, VERSAO_COPIA } from "./cartao.js";
+import { lerCopia, diaValido, juntarCopia } from "./cartao.js";
 import { novoCodigo, urlDeRetorno, codigoDaUrl, pedidoValido } from "./pareamento.js";
 import { sincronizar as sincronizarCom } from "./sincronia.js";
 import { ATE_PADRAO, ultimoMes, parcelaNoMes, ocorrencias, resumoDoMes, mesesDaFaixa,
@@ -758,7 +758,7 @@ async function buscarDoBanco(manual = false, conferir = true){
     }
     ui.bancoMsg = (r.avisos || []).map(a => `A autorização do ${a.banco} venceu. Renove no Meu Pluggy.`).join(" ");
     ui.cartaoMsg = "";
-    if (Array.isArray(r.cartoes)) gravarLocal(CHAVE_CARTAO, { versao: VERSAO_COPIA, em: agora, cartoes: r.cartoes });
+    if (Array.isArray(r.cartoes)) gravarLocal(CHAVE_CARTAO, juntarCopia(lerLocal(CHAVE_CARTAO), r.cartoes, agora, !!r.avisos?.length));
     ui.bancoBrutos = paraBrutos(r.transacoes);
     if (manual && conferir){
       if (novosDoBanco()){ ui.lote = loteDoBanco(); window.scrollTo({ top: 0, behavior: "smooth" }); }

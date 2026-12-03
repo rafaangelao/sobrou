@@ -29,22 +29,31 @@ const somar = cs => round2(cs.reduce((t, c) => t + (c.tipo === "CREDIT" ? -c.val
 
 export const tirarParcela = d => String(d || "").replace(/\s*(parc(ela)?\.?\s*)?\d{1,2}\s*(\/|de)\s*\d{1,2}\s*$/i, "").trim();
 
-/* a mesma compra em meses diferentes: loja sem o "n/m", total de parcelas e valor em reais inteiros
-   (a primeira parcela às vezes tem centavos a mais; duas compras na mesma loja quase nunca têm o mesmo valor) */
-const chaveCompra = c => normalizar(tirarParcela(c.descricao)) + "|" + c.parcela.de + "|" + Math.round(c.valor);
+/* a mesma compra em meses diferentes: loja sem o "n/m", total de parcelas, mês em que começou e valor em reais inteiros
+   (o mês de início separa a mesma compra feita de novo; o valor separa duas compras na mesma loja no mesmo mês) */
+const inicio = c => somarMeses(mesDaCompra(c), 1 - c.parcela.n);
+const chaveCompra = c => [normalizar(tirarParcela(c.descricao)), c.parcela.de, inicio(c), Math.round(c.valor)].join("|");
 
-export function projetarParcelas(compras){
-  const ja = new Set(compras.filter(c => c.parcela).map(c => chaveCompra(c) + "|" + c.parcela.n));
-  const novas = [];
+function porCompra(compras){
+  const grupos = new Map();
   for (const c of compras){
     if (!c.parcela || c.tipo !== "DEBIT") continue;
-    for (let n = c.parcela.n + 1; n <= c.parcela.de; n++){
-      const k = chaveCompra(c) + "|" + n;
-      if (ja.has(k)) continue;
-      ja.add(k);
-      novas.push({ ...c, id: c.id + ":" + n, parcela: { n, de: c.parcela.de },
-                   fatura: somarMeses(mesDaCompra(c), n - c.parcela.n), projetada: true });
-    }
+    const k = chaveCompra(c);
+    if (!grupos.has(k)) grupos.set(k, []);
+    grupos.get(k).push(c);
+  }
+  return [...grupos.values()];
+}
+
+export function projetarParcelas(compras){
+  const novas = [];
+  for (const itens of porCompra(compras)){
+    const ultima = Math.max(...itens.map(c => c.parcela.n));
+    /* uma projeção por item da última parcela: duas compras iguais no mesmo mês são duas compras */
+    for (const c of itens.filter(c => c.parcela.n === ultima))
+      for (let n = ultima + 1; n <= c.parcela.de; n++)
+        novas.push({ ...c, id: c.id + ":" + n, parcela: { n, de: c.parcela.de },
+                     fatura: somarMeses(mesDaCompra(c), n - c.parcela.n), projetada: true });
   }
   return [...compras, ...novas];
 }
@@ -77,20 +86,22 @@ export function faturas(cartao, { dia = null, hoje }){
 
 export function parcelados(cartao, { dia = null, hoje }){
   const aPagar = mesAPagar({ dia, hoje });
-  const grupos = new Map();
-  for (const c of projetarParcelas(cartao.compras || [])){
-    if (!c.parcela || c.tipo !== "DEBIT") continue;
-    const k = chaveCompra(c);
-    if (!grupos.has(k)) grupos.set(k, []);
-    grupos.get(k).push(c);
-  }
   const out = [];
-  for (const itens of grupos.values()){
+  for (const itens of porCompra(projetarParcelas(cartao.compras || []))){
     const abertas = itens.filter(c => mesDaCompra(c) >= aPagar).sort((x, y) => x.parcela.n - y.parcela.n);
     if (!abertas.length) continue;
-    const atual = abertas[0];
-    out.push({ descricao: tirarParcela(atual.descricao) || atual.descricao, valor: atual.valor, n: atual.parcela.n, de: atual.parcela.de,
-               restantes: abertas.length, falta: somar(abertas), termina: mesDaCompra(abertas[abertas.length - 1]) });
+    const atual = abertas[0], meses = [...new Set(abertas.map(mesDaCompra))].sort();
+    out.push({ descricao: tirarParcela(atual.descricao) || atual.descricao, valor: somar(abertas.filter(c => mesDaCompra(c) === mesDaCompra(atual))),
+               n: atual.parcela.n, de: atual.parcela.de, restantes: meses.length, falta: somar(abertas), termina: meses[meses.length - 1] });
   }
   return out.sort((x, y) => (x.termina < y.termina ? -1 : 1));
+}
+
+/* autorização vencida: o banco não manda aquele cartão, e fica a cópia antiga dele
+   na mesma ordem, para o "Cartão 2" não trocar de nome; sem aviso, vale só o que veio */
+export function juntarCopia(antiga, cartoes, em, comAviso){
+  const velhos = comAviso ? lerCopia(antiga)?.cartoes || [] : [];
+  const porId = new Map(cartoes.map(c => [c.id, c]));
+  return { versao: VERSAO_COPIA, em, cartoes: [...velhos.map(c => porId.get(c.id) || c),
+                                                ...cartoes.filter(c => !velhos.some(v => v.id === c.id))] };
 }

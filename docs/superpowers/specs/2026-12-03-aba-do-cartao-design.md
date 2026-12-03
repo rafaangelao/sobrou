@@ -85,7 +85,7 @@ Nenhuma chamada nova ao banco, nenhuma tabela nova no Supabase, nenhuma dependê
 - `mesDaCompra(c)`: devolve `c.fatura`, ou o mês de `c.data` quando `fatura` é `null`.
 - `vencimento(mes, dia)`: devolve `"aaaa-mm-dd"`. Um dia maior que o último dia do mês vira o último dia (31 em fevereiro → 28 ou 29).
 - `diaPadrao(cartao)`: devolve o dia do `vencimento` da fatura fechada mais recente, ou `null`.
-- `projetarParcelas(compras)`: para cada compra `n/de` com `n < de`, cria `n+1 … de` nos meses seguintes, com o mesmo valor e a marca `projetada: true`. Não cria uma parcela que o banco já mandou: mesma descrição sem o "n/m" do fim, mesmo `de`, mesmo número e mesmo valor em reais inteiros. Os centavos ficam fora da comparação, porque a primeira parcela às vezes tem alguns a mais, e o valor inteiro separa duas compras diferentes na mesma loja.
+- `projetarParcelas(compras)`: para cada compra `n/de` com `n < de`, cria `n+1 … de` nos meses seguintes, com o mesmo valor e a marca `projetada: true`. Não cria uma parcela que o banco já mandou: mesma descrição sem o "n/m" do fim, mesmo `de`, mesmo mês de início (mês da fatura menos n − 1) e mesmo valor em reais inteiros. Os centavos ficam fora da comparação, porque a primeira parcela às vezes tem alguns a mais; o valor inteiro separa duas compras diferentes na mesma loja, e o mês de início separa a mesma compra feita de novo. Duas compras iguais no mesmo mês projetam as duas.
 - `faturas(cartao, { dia, hoje })`: devolve uma lista de meses, cada um com:
 
 ```js

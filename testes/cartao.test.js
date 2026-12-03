@@ -36,7 +36,7 @@ test("lerCopia: só aceita a versão atual bem formada", () => {
     assert.equal(lerCopia(c), null, JSON.stringify(c));
 });
 
-import { tirarParcela, projetarParcelas, mesAPagar, faturas, parcelados } from "../js/cartao.js";
+import { tirarParcela, projetarParcelas, mesAPagar, faturas, parcelados, juntarCopia } from "../js/cartao.js";
 
 const C = (id, valor, fatura, extra = {}) =>
   ({ id, data: "2026-11-20", descricao: "Loja " + id, valor, tipo: "DEBIT", fatura, parcela: null, ...extra });
@@ -131,4 +131,28 @@ test("parcelados: parcela atual, quantas faltam, quanto falta e quando termina",
     [{ descricao: "CURSO", valor: 50, n: 2, de: 5, restantes: 4, falta: 200, termina: "2027-03" }]);
   assert.deepEqual(parcelados(k, { dia: 6, hoje: "2026-12-07" }),
     [{ descricao: "CURSO", valor: 50, n: 3, de: 5, restantes: 3, falta: 150, termina: "2027-03" }]);
+});
+test("mesma compra feita de novo em outro mês: as duas projetam e o Parcelado mostra as duas (revisão final)", () => {
+  const L = (id, f, n) => C(id, 100, f, { descricao: `LOJA ${n}/3`, parcela: { n, de: 3 } });
+  const k = cartao([L("a1", "2026-10", 1), L("a2", "2026-11", 2), L("a3", "2026-12", 3), L("b1", "2026-12", 1)]);
+  const t = Object.fromEntries(faturas(k, { dia: 6, hoje: HOJE }).map(x => [x.mes, x.total]));
+  assert.deepEqual([t["2026-12"], t["2027-01"], t["2027-02"]], [200, 100, 100]);
+  assert.deepEqual(parcelados(k, { dia: 6, hoje: HOJE }).map(p => [p.n, p.restantes, p.falta, p.termina]),
+    [[3, 1, 100, "2026-12"], [1, 3, 300, "2027-02"]]);
+});
+test("duas compras iguais no mesmo mês: as parcelas futuras das duas entram (revisão final)", () => {
+  const k = cartao([C("a", 100, "2026-12", { descricao: "LOJA 1/3", parcela: { n: 1, de: 3 } }),
+                    C("b", 100, "2026-12", { descricao: "LOJA 1/3", parcela: { n: 1, de: 3 } })]);
+  const t = Object.fromEntries(faturas(k, { dia: 6, hoje: HOJE }).map(x => [x.mes, x.total]));
+  assert.deepEqual([t["2026-12"], t["2027-01"], t["2027-02"]], [200, 200, 200]);
+  assert.deepEqual(parcelados(k, { dia: 6, hoje: HOJE }).map(p => [p.valor, p.restantes, p.falta]), [[200, 3, 600]]);
+});
+test("juntarCopia: autorização vencida mantém o cartão antigo, na mesma ordem; sem aviso, vale só o que veio", () => {
+  const antiga = { versao: 1, em: 1, cartoes: [{ id: "nu", nome: "Nubank" }, { id: "in", nome: "Inter", limite: 1 }] };
+  const veio = [{ id: "in", nome: "Inter", limite: 2 }];
+  assert.deepEqual(juntarCopia(antiga, veio, 9, true),
+    { versao: 1, em: 9, cartoes: [{ id: "nu", nome: "Nubank" }, { id: "in", nome: "Inter", limite: 2 }] });
+  assert.deepEqual(juntarCopia(antiga, veio, 9, false), { versao: 1, em: 9, cartoes: veio });
+  assert.deepEqual(juntarCopia(null, [], 9, true), { versao: 1, em: 9, cartoes: [] });
+  assert.deepEqual(juntarCopia(antiga, [...veio, { id: "novo" }], 9, true).cartoes.map(c => c.id), ["nu", "in", "novo"]);
 });
