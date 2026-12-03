@@ -951,19 +951,26 @@ const TELAS = {
 };
 
 /* a barra é montada uma vez só: assim o destaque desliza em vez de piscar */
+const botaoBarra = (id, rotulo, extra = "") =>
+  `<button type="button" class="barra-it${extra}" data-acao="ir" data-aba="${id}">${iconeUI(id, 22)}<span>${rotulo}</span></button>`;
 function montarBarra(){
   $("#barra").innerHTML = `<span class="barra-ind" aria-hidden="true"></span><span class="barra-marca">Sobrou</span>` +
     BARRA.map(id => id === "+"
       ? `<button type="button" class="barra-mais" data-acao="lancar" aria-label="Lançar">${iconeUI("somar", 26)}<span>Lançar</span></button>`
-      : `<button type="button" class="barra-it" data-acao="ir" data-aba="${id}">${iconeUI(id, 22)}<span>${ROT_BARRA[id]}</span></button>`).join("");
+      /* o Cartão só cabe no menu da esquerda (tela larga); no celular a barra tem 5 lugares e ele fica no Mais */
+      : (id === "mais" ? botaoBarra("cartao", "Cartão", " barra-so-largo") : "") + botaoBarra(id, ROT_BARRA[id])).join("");
 }
+const LARGO = matchMedia("(min-width:720px)");
 function pintarBarra(){
-  const i = posicaoNaBarra(ui.aba);
+  const i = posicaoNaBarra(ui.aba), noCartao = ui.aba === "cartao" && LARGO.matches;
   $("#barra").style.setProperty("--i", i);
+  $("#barra [data-aba='cartao']")?.classList.toggle("oculto", bancoDesligado);
   document.querySelectorAll("#barra .barra-it").forEach(b => {
-    if (BARRA.indexOf(b.dataset.aba) === i) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
+    const atual = b.dataset.aba === "cartao" ? noCartao : !noCartao && BARRA.indexOf(b.dataset.aba) === i;
+    if (atual) b.setAttribute("aria-current", "page"); else b.removeAttribute("aria-current");
   });
 }
+LARGO.addEventListener("change", pintarBarra);
 
 /* embrulha todo "R$ 12,34" solto num .din para o modo "esconder valores" */
 const RE_RS = /[−+-]?R\$\s?(?:\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\dk)/g;

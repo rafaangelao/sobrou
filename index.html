@@ -766,6 +766,7 @@ body{font-variant-numeric:tabular-nums}
 .barra-it[aria-current]{color:var(--marca-tinta)}
 .barra-mais{justify-self:center;display:grid;place-items:center;width:52px;height:52px;border-radius:50%;border:0;background:var(--marca);color:var(--sobre-marca);cursor:pointer;box-shadow:0 8px 20px -8px rgba(0,0,0,.6)}
 .barra-mais span{display:none}
+.barra-so-largo{display:none}
 .barra-ind{position:absolute;top:6px;left:8px;width:calc((100% - 16px) / 5);height:52px;pointer-events:none;transform:translateX(calc(var(--i,0) * 100%));transition:transform .45s var(--mola-forte)}
 .barra-ind::before{content:"";position:absolute;inset:0 14%;border-radius:14px;background:color-mix(in srgb,var(--marca) 14%,transparent)}
 .barra-marca{display:none}
@@ -824,6 +825,7 @@ body.desfocando .din{filter:blur(6px)}
   .barra-ind{display:none}
   .barra-it{padding:10px 0;border-radius:14px}
   .barra-it[aria-current]{background:color-mix(in srgb,var(--marca) 14%,transparent)}
+  .barra-so-largo{display:flex}
 }
 .oculto{display:none!important}
 /* aba do Cartão (.cartao já é o bloco de seção: aqui o prefixo é cc-) */
