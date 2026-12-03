@@ -13,10 +13,11 @@ const json = (status, corpo) => new Response(JSON.stringify(corpo), {
 export const dataBR = iso => /^\d{4}-\d{2}-\d{2}(T00:00:00(\.0+)?Z)?$/.test(iso) ? iso.slice(0, 10)
   : new Date(iso).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 
+const diaAtras = (agora, n) => dataBR(new Date(agora - n * DIA).toISOString());
+
 function janela(desde, agora){
-  const dia = n => dataBR(new Date(agora - n * DIA).toISOString());
-  const pedido = /^\d{4}-\d{2}-\d{2}$/.test(desde || "") ? desde : dia(PADRAO_DIAS);
-  return { from: pedido < dia(MAX_DIAS) ? dia(MAX_DIAS) : pedido, to: dia(0) };
+  const pedido = /^\d{4}-\d{2}-\d{2}$/.test(desde || "") ? desde : diaAtras(agora, PADRAO_DIAS);
+  return { from: pedido < diaAtras(agora, MAX_DIAS) ? diaAtras(agora, MAX_DIAS) : pedido, to: diaAtras(agora, 0) };
 }
 
 export async function responder(request, env, f = fetch, agora = Date.now()){
@@ -33,6 +34,7 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
 
     const corpo = await request.json().catch(() => ({}));
     const { from, to } = janela(corpo?.desde, agora);
+    const longe = diaAtras(agora, MAX_DIAS);   /* o cartão vem com 90 dias para fechar as faturas inteiras */
 
     const ra = await f(PLUGGY + "/auth", { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ clientId: PLUGGY_CLIENT_ID, clientSecret: PLUGGY_CLIENT_SECRET }) });
@@ -43,8 +45,17 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
       if (!r.ok) throw new Error(caminho.split("?")[0].replace(/\/[^/]{20,}/g, "") + " " + r.status);   /* só o recurso e o status: sem ids no log */
       return r.json();
     };
+    /* faturas fechadas (só alguns bancos mandam); sem elas o app soma as compras */
+    const fechadasDe = async id => {
+      try {
+        return ((await pegar("/bills?accountId=" + encodeURIComponent(id))).results || []).map(b => ({
+          mes: dataBR(b.dueDate).slice(0, 7), vencimento: dataBR(b.dueDate),
+          fechamento: b.billClosingDate ? dataBR(b.billClosingDate) : null,
+          total: Number(b.totalAmount) || 0, minimo: b.minimumPaymentAmount ?? null }));
+      } catch (e){ console.error("banco: faturas", e.message); return []; }
+    };
 
-    const transacoes = [], avisos = [];
+    const transacoes = [], avisos = [], cartoes = [];
     for (const itemId of PLUGGY_ITEM_IDS.split(",").map(s => s.trim()).filter(Boolean)){
       const item = await pegar("/items/" + encodeURIComponent(itemId));
       if (VENCIDO.includes(item.status)){
@@ -53,18 +64,28 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
       }
       const contas = (await pegar("/accounts?itemId=" + encodeURIComponent(itemId))).results || [];
       for (const c of contas.filter(c => c.type === "BANK" || c.type === "CREDIT")){
+        const credito = c.type === "CREDIT", compras = [];
         /* o /transactions antigo dá 410 para aplicação nova: o v2 pagina por cursor, e `next` já vem pronto para colar */
-        let q = `?accountId=${encodeURIComponent(c.id)}&dateFrom=${from}&dateTo=${to}`;
+        let q = `?accountId=${encodeURIComponent(c.id)}&dateFrom=${credito ? longe : from}&dateTo=${to}`;
         for (let n = 0; q && n < MAX_PAGINAS; n++){
           const p = await pegar("/v2/transactions" + q);
-          for (const t of p.results || []) transacoes.push({
-            id: t.id, data: dataBR(t.date), descricao: t.description || t.descriptionRaw || "",
-            valor: Math.abs(Number(t.amount) || 0), tipo: t.type, conta: c.type });
+          for (const t of p.results || []){
+            const b = { id: t.id, data: dataBR(t.date), descricao: t.description || t.descriptionRaw || "",
+                        valor: Math.abs(Number(t.amount) || 0), tipo: t.type };
+            if (b.data >= from) transacoes.push({ ...b, conta: c.type });   /* a conferência continua só com a janela pedida */
+            if (credito){
+              const m = t.creditCardMetadata || {};
+              compras.push({ ...b, fatura: /^\d{4}-\d{2}$/.test(m.billForecastDate || "") ? m.billForecastDate : null,
+                             parcela: m.totalInstallments > 1 ? { n: Number(m.installmentNumber), de: Number(m.totalInstallments) } : null });
+            }
+          }
           q = p.next ? "?" + p.next.split("?").pop() : null;
         }
+        if (credito) cartoes.push({ id: c.id, nome: c.name || "", limite: c.creditData?.creditLimit ?? null,
+          disponivel: c.creditData?.availableCreditLimit ?? null, janelaDe: longe, fechadas: await fechadasDe(c.id), compras });
       }
     }
-    return json(200, { transacoes, avisos });
+    return json(200, { transacoes, avisos, cartoes });
   } catch (e){
     console.error("banco: falhou", e.message);
     return json(502, { erro: "pluggy", mensagem: "Não consegui falar com o banco agora." });

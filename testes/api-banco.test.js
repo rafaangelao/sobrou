@@ -30,6 +30,7 @@ const feliz = (extra = {}) => falso({
   "https://api.pluggy.ai/v2/transactions?accountId=c1": url => resp(!url.includes("after=")
     ? { next: "?accountId=c1&after=cur%3D%3D", results: [tx("t1")] } : { next: null, results: [tx("t2", { type: "CREDIT", amount: 50 })] }),
   "https://api.pluggy.ai/v2/transactions?accountId=c2": resp({ next: null, results: [tx("t3", { amount: 42.9 })] }),
+  "https://api.pluggy.ai/bills": resp({ results: [] }),
   ...extra,
 });
 
@@ -77,7 +78,7 @@ test("desde: respeita o pedido e nunca passa de 90 dias", async () => {
 test("autorização vencida vira aviso e o item é pulado", async () => {
   const { f } = feliz({ "https://api.pluggy.ai/items/item1": resp({ id: "item1", status: "LOGIN_ERROR", connector: { name: "Nubank" } }) });
   const j = await (await responder(pedido(), ENV, f, AGORA)).json();
-  assert.deepEqual(j, { transacoes: [], avisos: [{ banco: "Nubank", problema: "autorizacao-vencida" }] });
+  assert.deepEqual(j, { transacoes: [], avisos: [{ banco: "Nubank", problema: "autorizacao-vencida" }], cartoes: [] });
 });
 test("Pluggy fora do ar ou Supabase sem resposta: 502 com texto curto", async () => {
   const a = feliz({ "https://api.pluggy.ai/auth": resp({}, 500) });
@@ -93,4 +94,34 @@ test("dataBR: dia do Brasil, e data sem hora não volta um dia", () => {
   assert.equal(dataBR("2026-12-01"), "2026-12-01");
   assert.equal(dataBR("2026-12-01T00:00:00.000Z"), "2026-12-01");   /* banco que só sabe o dia manda meia-noite UTC */
   assert.equal(dataBR("2026-12-01T00:00:00Z"), "2026-12-01");
+});
+test("cartão: busca 90 dias e manda limite, fatura fechada, mês da fatura e parcela", async () => {
+  const { f, chamadas } = feliz({
+    "https://api.pluggy.ai/accounts": resp({ results: [{ id: "c1", type: "BANK" },
+      { id: "c2", type: "CREDIT", name: "Nubank", creditData: { creditLimit: 5000, availableCreditLimit: 4200 } }] }),
+    "https://api.pluggy.ai/v2/transactions?accountId=c2": resp({ next: null, results: [
+      tx("t3", { amount: 42.9, creditCardMetadata: { billForecastDate: "2026-12", installmentNumber: 2, totalInstallments: 5 } }),
+      tx("t4", { date: "2026-10-01T15:00:00.000Z", amount: 10, creditCardMetadata: { billForecastDate: "2026-10-15" } }),
+    ] }),
+    "https://api.pluggy.ai/bills": resp({ results: [{ id: "b1", dueDate: "2026-11-10", billClosingDate: "2026-11-03",
+      totalAmount: 321.09, minimumPaymentAmount: 48.16 }] }),
+  });
+  const j = await (await responder(pedido(), ENV, f, AGORA)).json();
+  assert.ok(chamadas.some(u => u.startsWith("https://api.pluggy.ai/v2/transactions?accountId=c2") && u.includes("dateFrom=2026-09-03")));
+  assert.ok(chamadas.some(u => u.startsWith("https://api.pluggy.ai/v2/transactions?accountId=c1") && u.includes("dateFrom=2026-10-23")));
+  assert.deepEqual(j.transacoes.map(t => t.id), ["t1", "t2", "t3"], "compra do cartão de antes dos 40 dias não vai para a conferência");
+  assert.deepEqual(j.cartoes, [{ id: "c2", nome: "Nubank", limite: 5000, disponivel: 4200, janelaDe: "2026-09-03",
+    fechadas: [{ mes: "2026-11", vencimento: "2026-11-10", fechamento: "2026-11-03", total: 321.09, minimo: 48.16 }],
+    compras: [
+      { id: "t3", data: "2026-12-01", descricao: "Loja t3", valor: 42.9, tipo: "DEBIT", fatura: "2026-12", parcela: { n: 2, de: 5 } },
+      { id: "t4", data: "2026-10-01", descricao: "Loja t4", valor: 10, tipo: "DEBIT", fatura: null, parcela: null },
+    ] }]);
+});
+test("cartão: /bills com erro não derruba a resposta", async () => {
+  const { f } = feliz({ "https://api.pluggy.ai/bills": resp({}, 500) });
+  const r = await responder(pedido(), ENV, f, AGORA);
+  assert.equal(r.status, 200);
+  const j = await r.json();
+  assert.equal(j.transacoes.length, 3);
+  assert.deepEqual(j.cartoes.map(c => [c.id, c.nome, c.limite, c.fechadas]), [["c2", "", null, []]]);
 });
