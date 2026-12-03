@@ -115,3 +115,15 @@ test("desfazer depois que a nuvem já tem o lançamento: ele não volta", () => 
   apagarLancamento(local, "x", 20);
   assert.equal(juntar(local, nuvem).lancamentos.some(l => l.id === "x"), false);
 });
+test("apagar lançamento que veio do banco marca o código do banco", () => {
+  const e = estadoVazio(1);
+  e.lancamentos.push({ id:"x", bancoId:"pl-9", tipo:"gasto", data:"2026-12-01", valor:35, descricao:"ifood", categoria:"Outros", editadoEm:1 });
+  assert.equal(apagarLancamento(e, "x", 50), true);
+  assert.equal(e.apagados.x, 50);
+  assert.equal(e.apagados["banco:pl-9"], 50);
+});
+test("a recusa do banco feita num aparelho chega no outro pela junção", () => {
+  const celular = base({ apagados: { "banco:pl-7": 70 } });
+  const pc = base();
+  assert.equal(juntar(pc, celular).apagados["banco:pl-7"], 70);
+});

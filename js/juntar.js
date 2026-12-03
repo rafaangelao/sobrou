@@ -56,9 +56,10 @@ export function juntar(local, nuvem){
 
 /* apagar de verdade: a marca em `apagados` impede que a nuvem traga o item de volta */
 export function apagarLancamento(estado, id, agora){
-  const antes = estado.lancamentos.length;
-  estado.lancamentos = estado.lancamentos.filter(l => l.id !== id);
-  if (estado.lancamentos.length === antes) return false;
+  const l = estado.lancamentos.find(x => x.id === id);
+  if (!l) return false;
+  estado.lancamentos = estado.lancamentos.filter(x => x.id !== id);
   estado.apagados[id] = agora;
+  if (l.bancoId) estado.apagados["banco:" + l.bancoId] = agora;   /* não volta na próxima busca do banco */
   return true;
 }
