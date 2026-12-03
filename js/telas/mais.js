@@ -5,12 +5,14 @@ import { iconeUI } from "../icones.js";
 const ITENS = [
   { alvo: 'data-acao="ir" data-aba="economizar"', ic: "economizar", t: "Economizar",       s: "Onde dá para cortar" },
   { alvo: 'data-acao="ir" data-aba="metas"',      ic: "metas",      t: "Metas",            s: "Limites por categoria" },
+  { alvo: 'data-acao="ir" data-aba="cartao"',     ic: "cartao",     t: "Cartão",           s: "Faturas e parcelas", banco: true },
   { alvo: 'data-acao="ir" data-aba="importar"',   ic: "importar",   t: "Importar extrato", s: "Arquivo do banco" },
   { alvo: 'data-acao="csv"',                      ic: "planilha",   t: "Baixar planilha",  s: "CSV de tudo" },
   { alvo: 'data-acao="ir" data-aba="conta"',      ic: "nuvem",      t: "Conta e nuvem",    s: "E-mail e sincronia" },
 ];
 
-export const telaMais = () => `<div class="menu">${ITENS.map(i =>
+/* o Cartão só aparece com a função do banco ligada: no servidor local ou sem chaves não há o que mostrar */
+export const telaMais = ({ cartao = false } = {}) => `<div class="menu">${ITENS.filter(i => !i.banco || cartao).map(i =>
   `<button type="button" class="menu-it" ${i.alvo}><span class="menu-ic">${iconeUI(i.ic, 20)}</span><span class="menu-txt"><b>${i.t}</b><small>${i.s}</small></span>${iconeUI("seta", 16)}</button>`).join("")}</div>`;
 
 export const voltarMais = () => `<button type="button" class="voltar" data-acao="ir" data-aba="mais">${iconeUI("voltar", 18)}Mais</button>`;

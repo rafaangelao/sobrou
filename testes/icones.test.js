@@ -17,7 +17,7 @@ test("view-transition-name só quando pedido", () => {
   assert.doesNotMatch(iconeCat("Lazer"), /view-transition-name/);
 });
 test("ícones da interface existem e não roubam o toque", () => {
-  for (const n of ["inicio","extrato","fixas","mais","somar","olho","olho-fechado","voltar","fechar","busca","seta","editar","apagar","economizar","metas","importar","planilha","nuvem","check"]){
+  for (const n of ["inicio","extrato","fixas","mais","somar","olho","olho-fechado","voltar","fechar","busca","seta","editar","apagar","economizar","metas","importar","planilha","nuvem","check","cartao"]){
     const s = iconeUI(n);
     assert.match(s, /<svg[^>]*pointer-events="none"/, n);
     assert.match(s, /<(path|circle|rect)/, n);

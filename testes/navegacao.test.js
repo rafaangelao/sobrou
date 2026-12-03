@@ -23,3 +23,7 @@ test("posicaoNaBarra: sub-telas acendem o Mais", () => {
   assert.equal(posicaoNaBarra("economizar"), 4);
   assert.equal(posicaoNaBarra("conta"), 4);
 });
+test("Cartão é sub-tela do Mais", () => {
+  assert.equal(abaValida("cartao"), "cartao");
+  assert.equal(posicaoNaBarra("cartao"), 4);
+});

@@ -1,6 +1,6 @@
 /* abas da barra de baixo; "+" é o botão de lançar, não uma tela */
 export const BARRA = ["inicio", "extrato", "+", "fixas", "mais"];
-export const SUBTELAS = ["economizar", "metas", "importar", "conta"];
+export const SUBTELAS = ["economizar", "metas", "importar", "conta", "cartao"];
 const ANTIGAS = { visao: "inicio", lancamentos: "extrato" };
 
 export function abaValida(id){

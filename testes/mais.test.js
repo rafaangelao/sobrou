@@ -16,3 +16,7 @@ test("Conta: logado mostra e-mail escapado, estado e Sair; deslogado mostra Entr
   assert.match(h, /data-acao="sair"/);
   assert.match(telaConta({ email: "", estado: "" }), /data-acao="entrar"/);
 });
+test("Mais só mostra o Cartão quando a função do banco está ligada", () => {
+  assert.match(telaMais({ cartao: true }), /data-aba="cartao"/);
+  assert.doesNotMatch(telaMais(), /data-aba="cartao"/);
+});

@@ -10,5 +10,6 @@ test("sw.js: pedidos para /api/ passam direto, sem cache", () => {
 test("sw.js: todo arquivo da lista BASE existe e o banco.js está nela", () => {
   const base = [...sw.match(/const BASE = \[([\s\S]*?)\];/)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
   assert.ok(base.includes("/js/banco.js"));
+  assert.ok(base.includes("/js/cartao.js") && base.includes("/js/telas/cartao.js"));
   for (const p of base.filter(p => p !== "/")) assert.ok(existsSync(new URL(".." + p, import.meta.url)), p);
 });
