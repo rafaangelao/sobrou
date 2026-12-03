@@ -46,7 +46,18 @@ function blocoTop(lancamentos, gastos, periodo, hoje){
   return `<section class="bloco"><h2>Os 3 que mais pesaram</h2><div class="linhas">${linhas}</div></section>`;
 }
 
-export function telaInicio({ lancamentos, periodo, hoje, fixas = null }){
+/* extrato novo do banco esperando conferência; reaproveita o estilo do aviso de fixas */
+function avisoBanco(n){
+  if (!n) return "";
+  return `<button type="button" class="aviso-fixas" data-acao="conferir-banco">
+    ${iconeUI("importar", 18)}<span>${n} novo${n === 1 ? "" : "s"} do banco · Conferir</span>${iconeUI("seta", 16)}</button>`;
+}
+
+export function telaInicio({ banco = 0, ...resto }){
+  return avisoBanco(banco) + raioX(resto);
+}
+
+function raioX({ lancamentos, periodo, hoje, fixas = null }){
   const itens = doPeriodo(lancamentos, periodo);
   const aviso = avisoFixas(fixas);
   if (!itens.length) return aviso + `

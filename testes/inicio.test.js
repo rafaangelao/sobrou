@@ -79,3 +79,13 @@ test("coluna da semana responde ao toque (iPhone não foca botão)", () => {
   const h = folhaDetalhe({ lancamentos: DADOS, periodo: "2026-11", hoje: HOJE, tipo: "lugar", chave: "ifood" });
   assert.equal((h.match(/class="sem"[^>]*data-acao="semana"/g) || []).length, 4);
 });
+test("pílula do banco: aparece com N novos e abre a conferência", () => {
+  const h = tela({ banco: 3 });
+  assert.match(h, /3 novos do banco · Conferir/);
+  assert.match(h, /data-acao="conferir-banco"/);
+  assert.match(tela({ banco: 1 }), /1 novo do banco · Conferir/);
+});
+test("pílula do banco: some com zero e aparece até em mês vazio", () => {
+  assert.doesNotMatch(tela(), /conferir-banco/);
+  assert.match(telaInicio({ lancamentos: [], periodo: "2026-11", hoje: HOJE, banco: 2 }), /2 novos do banco/);
+});

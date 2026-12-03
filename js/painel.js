@@ -11,6 +11,7 @@ import { porCategoria, NAO_CORTAR } from "./raiox.js";
 import { semMovimento, desenharFaixa, botaoCheck, comTransicao, arrastarParaFechar, ligarArrastarLinhas, trocarComDesfoque } from "./movimento.js";
 import { lerLinha } from "./rapido.js";
 import * as nuvem from "./nuvem.js";
+import { paraBrutos, soNovos, deveBuscar, marcarRecusadas } from "./banco.js";
 import { novoCodigo, urlDeRetorno, codigoDaUrl, pedidoValido } from "./pareamento.js";
 import { sincronizar as sincronizarCom } from "./sincronia.js";
 import { ATE_PADRAO, ultimoMes, parcelaNoMes, ocorrencias, resumoDoMes, mesesDaFaixa,
@@ -38,11 +39,13 @@ const CHAVE_DADOS = "painel-dinheiro:dados";
 const CHAVE_UI    = "painel-dinheiro:ui";
 
 let estado = null;
-let ui = { aba:"inicio", periodo:null, tipoForm:"gasto", cortes:{}, lote:null, busca:"", filtro:"tudo" };
+let ui = { aba:"inicio", periodo:null, tipoForm:"gasto", cortes:{}, lote:null, busca:"", filtro:"tudo", bancoBrutos:null, bancoMsg:"" };
 let ultimoNovo = "";
 let sujo = false, publicando = false, falhou = false, timerSync = 0, mudancas = 0;
 let usuario = null;
 let ultimoToqueFixa = 0;   /* "Paguei" e "Desfazer" trocam de lugar: um toque duplo não pode pagar e desfazer */
+const CHAVE_BANCO = "sobrou:bancoEm";
+let bancoDesligado = false, buscandoBanco = false;
 
 function lerLocal(chave){ try { const t = localStorage.getItem(chave); return t ? JSON.parse(t) : null; } catch { return null; } }
 function gravarLocal(chave, valor){ try { localStorage.setItem(chave, JSON.stringify(valor)); } catch {} }
@@ -287,7 +290,8 @@ function analisarExtrato(texto){
 
 function montarLote(brutos){
   /* se o arquivo usa sinal negativo pra débito, positivo = entrada */
-  const temNegativo = brutos.some(b => b.valor < 0);
+  /* linha do banco sempre vem com sinal: positivo é entrada mesmo sem nenhum negativo no lote */
+  const temNegativo = brutos.some(b => b.valor < 0 || b.bancoId);
   const hj = hoje(), ocsPorMes = new Map(), usadas = new Set();
   const lote = [];
   for (const b of brutos){
@@ -317,7 +321,8 @@ function montarLote(brutos){
     const repetido = fixaJaPaga || estado.lancamentos.some(l =>
       l.data === b.data && Math.abs(l.valor - valor) < 0.005 &&
       (normalizar(l.descricao) === n || (chaveComerciante(l.descricao) && chaveComerciante(l.descricao) === chaveComerciante(b.descricao))));
-    lote.push({ data: b.data, descricao: b.descricao, valor, tipo, categoria, origem, repetido, incluir: !repetido, fixa });
+    lote.push({ data: b.data, descricao: b.descricao, valor, tipo, categoria, origem, repetido, incluir: !repetido, fixa,
+                ...(b.bancoId ? { bancoId: b.bancoId } : {}) });
   }
   return lote.sort((a,b) => a.data.localeCompare(b.data));
 }
@@ -714,6 +719,44 @@ function abaMetas(){
     </section>`;
 }
 
+/* refeito a cada uso: o que o outro aparelho importou ou recusou some sozinho depois da sincronia */
+function loteDoBanco(){
+  const novos = ui.bancoBrutos ? soNovos(ui.bancoBrutos, estado) : [];
+  return novos.length ? montarLote(novos) : [];
+}
+const novosDoBanco = () => loteDoBanco().filter(r => r.incluir).length;
+
+/* busca o extrato no banco; automática respeita 6h por aparelho, manual (botão) não */
+async function buscarDoBanco(manual = false){
+  if (bancoDesligado || buscandoBanco || !usuario || !navigator.onLine) return;
+  const agora = Date.now();
+  if (!manual && !deveBuscar(lerLocal(CHAVE_BANCO), agora)) return;
+  buscandoBanco = true;
+  gravarLocal(CHAVE_BANCO, agora);   /* grava mesmo se falhar: não repete a cada abertura */
+  try {
+    const r = await nuvem.buscarBanco();
+    /* a busca automática só redesenha o Início: redesenhar a Importar apagaria um extrato colado */
+    if (r.erro === "nao-configurado"){
+      bancoDesligado = true; ui.bancoBrutos = null; ui.bancoMsg = "";
+      if (manual || ui.aba === "inicio") render();
+      return;
+    }
+    if (r.erro === "nao-autorizado") return;
+    if (r.erro){
+      ui.bancoMsg = r.mensagem || "Não consegui falar com o banco agora.";
+      if (manual){ torrada(ui.bancoMsg); render(); }
+      return;
+    }
+    ui.bancoMsg = (r.avisos || []).map(a => `A autorização do ${a.banco} venceu. Renove no Meu Pluggy.`).join(" ");
+    ui.bancoBrutos = paraBrutos(r.transacoes);
+    if (manual){
+      if (novosDoBanco()){ ui.lote = loteDoBanco(); window.scrollTo({ top: 0, behavior: "smooth" }); }
+      else torrada("Nada novo no banco.");
+    }
+    if (manual || ui.aba === "inicio") render();
+  } finally { buscandoBanco = false; }
+}
+
 /* ============================ ABA: IMPORTAR ============================= */
 function abaImportar(){
   if (!ui.lote) return `
@@ -735,6 +778,9 @@ function abaImportar(){
       <div class="brisa">
         <button class="btn btn-forte" type="button" data-acao="ler-extrato">Ler extrato</button>
       </div>
+      ${usuario && !bancoDesligado ? `
+      <div class="brisa"><button class="btn" type="button" data-acao="buscar-banco">Buscar do banco agora</button></div>` : ""}
+      ${ui.bancoMsg ? `<p class="sub">${esc(ui.bancoMsg)}</p>` : ""}
       ${blocoAprendido()}
     </section>`;
 
@@ -878,7 +924,8 @@ function fixasAPagar(){
 }
 
 const TELAS = {
-  inicio:     () => telaInicio({ lancamentos: estado.lancamentos, periodo: ui.periodo, hoje: hoje(), fixas: fixasAPagar() }),
+  inicio:     () => telaInicio({ lancamentos: estado.lancamentos, periodo: ui.periodo, hoje: hoje(), fixas: fixasAPagar(),
+                                 banco: novosDoBanco() }),
   extrato:    () => (ui.filtro = filtroValido(doPeriodo(), ui.filtro), telaExtrato({ itens: doPeriodo(), hoje: hoje(), busca: ui.busca, filtro: ui.filtro,
                                   rotuloPeriodo: ui.periodo === "tudo" ? "ainda" : "em " + MESES[+ui.periodo.slice(5) - 1] })),
   fixas:      () => abaFixas(),
@@ -1387,6 +1434,19 @@ document.addEventListener("click", ev => {
 
     case "ler-extrato": processarExtrato($("#txt-extrato")?.value || ""); break;
     case "cancelar-lote": ui.lote = null; render(); break;
+    case "buscar-banco": buscarDoBanco(true); break;
+    case "conferir-banco": {
+      ui.aba = abaValida("importar"); fecharModal();
+      /* uma conferência de arquivo aberta não é trocada pela do banco sem o dono decidir */
+      if (ui.lote){ if (!ui.lote.some(r => r.bancoId)) torrada("Termine ou descarte a conferência aberta antes."); }
+      else {
+        const lote = loteDoBanco();
+        if (lote.some(r => r.incluir)) ui.lote = lote; else torrada("Nada novo no banco.");
+      }
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+      break;
+    }
     case "virar": {
       const r = ui.lote?.[+alvo.dataset.linha];
       if (!r) break;
@@ -1408,7 +1468,15 @@ document.addEventListener("click", ev => {
     }
     case "importar": {
       const escolhidos = (ui.lote || []).filter(r => r.incluir);
-      if (!escolhidos.length){ torrada("Nada selecionado."); break; }
+      if (!escolhidos.length){
+        /* tudo desmarcado num lote do banco = recusar tudo, para não voltar na próxima busca */
+        const recusadas = marcarRecusadas(ui.lote, estado, Date.now());
+        if (!recusadas){ torrada("Nada selecionado."); break; }
+        ui.lote = null;
+        mudou();
+        torrada(recusadas + (recusadas === 1 ? " linha do banco recusada." : " linhas do banco recusadas."));
+        break;
+      }
       if (escolhidos.some(r => r.tipo === "gasto" && !r.categoria)){
         torrada("Ainda tem lançamento esperando categoria.");
         break;
@@ -1427,11 +1495,13 @@ document.addEventListener("click", ev => {
           categoria: r.tipo === "gasto" ? r.categoria : "",
           descricao: ehFixa ? r.fixa.rotulo : r.descricao,
           valor: r.valor, editadoEm: Date.now(),
+          ...(r.bancoId ? { bancoId: r.bancoId } : {}),
           ...(ehFixa ? { fixaId: r.fixa.fixaId, fixaMes: r.fixa.fixaMes } : {}),
         });
       }
       const n = escolhidos.length;
       ui.periodo = mesDe(escolhidos[escolhidos.length - 1].data);
+      marcarRecusadas(ui.lote, estado, Date.now());
       ui.lote = null;
       ui.aba = "extrato";
       mudou();
@@ -1648,6 +1718,7 @@ async function entrou(u){
   esconderEntrar();
   pintarEstado();
   await sincronizar();
+  buscarDoBanco();   /* depois de juntar com a nuvem, para saber o que o outro aparelho já importou */
 }
 
 /* evita pedir vários links seguidos (cada pedido gasta o limite de e-mails) */
@@ -1740,7 +1811,7 @@ async function ligarNuvem(){
   }).catch(() => {});
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
-    if (usuario) sincronizar(); else esperarSafari();
+    if (usuario){ sincronizar(); buscarDoBanco(); } else esperarSafari();
   });
   esperarSafari();
   window.addEventListener("online", async () => {

@@ -84,3 +84,21 @@ export function apiDoCaderno(userId){
     },
   };
 }
+
+/* pede o extrato do banco à função do Vercel, com o crachá da sessão; nunca lança erro */
+export async function buscarBanco(desde){
+  try {
+    const { data } = await (await obter()).auth.getSession();
+    const token = data.session?.access_token;
+    if (!token) return { erro: "nao-autorizado" };
+    const r = await fetch("/api/banco", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+      body: JSON.stringify(desde ? { desde } : {}),
+    });
+    const j = await r.json().catch(() => ({}));
+    if (r.ok) return j;
+    /* 404 = rodando sem a função (servidor local): trata como não configurado */
+    return { erro: j.erro || (r.status === 404 ? "nao-configurado" : "rede"), mensagem: j.mensagem };
+  } catch { return { erro: "rede" }; }
+}
