@@ -33,14 +33,43 @@ test("sem cópia: logado pede Buscar agora; deslogado leva para a conta", () => 
   assert.match(fora, /data-aba="conta"/);
   assert.doesNotMatch(fora, /data-acao="atualizar-cartao"/);
 });
-test("A pagar: valor e vencimento de cada cartão, nome vazio vira Cartão 2, total dos dois", () => {
+test("um cartão por vez: botões no topo, o primeiro abre, total dos dois numa linha", () => {
   const h = telaCartao({ ...base, copia: copia([nubank, inter]), venc: { k1: 6 } });
-  assert.match(h, /Nubank/);
-  assert.match(h, /Cartão 2/);
+  assert.match(h, /data-acao="ver-cartao" data-id="k1" aria-pressed="true"/);
+  assert.match(h, /data-acao="ver-cartao" data-id="k2" aria-pressed="false"/);
+  assert.match(h, /Cartão 2/);                  /* nome vazio vira Cartão 2 no botão */
   assert.match(h, /vence 06\/12, em 3 dias/);   /* Nubank: dia que o Rafael informou */
-  assert.match(h, /vence 10\/12, em 7 dias/);   /* Inter: dia da última fatura fechada */
+  assert.doesNotMatch(h, /vence 10\/12/);       /* o Inter não aparece com o Nubank aberto */
   assert.ok(h.includes(brl(150)), "Nubank: 100 + parcela de 50");
   assert.ok(h.includes(brl(170)), "total dos dois cartões");
+  assert.doesNotMatch(h, /Loja i/);
+});
+test("escolher o outro cartão mostra só as compras e o vencimento dele", () => {
+  const h = telaCartao({ ...base, copia: copia([nubank, inter]), venc: { k1: 6 }, sel: "k2" });
+  assert.match(h, /data-id="k2" aria-pressed="true"/);
+  assert.match(h, /vence 10\/12, em 7 dias/);   /* Inter: dia da última fatura fechada */
+  assert.match(h, /Loja i/);
+  assert.doesNotMatch(h, /Loja a/);
+  assert.doesNotMatch(h, /CURSO/);
+});
+test("cartão escolhido que sumiu volta para o primeiro; um cartão só não tem botões", () => {
+  assert.match(telaCartao({ ...base, copia: copia([nubank, inter]), venc: { k1: 6 }, sel: "velho" }), /data-id="k1" aria-pressed="true"/);
+  const um = telaCartao({ ...base, copia: copia([nubank]), venc: { k1: 6 } });
+  assert.doesNotMatch(um, /ver-cartao/);
+  assert.doesNotMatch(um, /Total dos cartões/);
+});
+test("gráfico da fatura por mês, com a fatura a pagar em destaque", () => {
+  const h = telaCartao({ ...base, copia: copia([nubank]), venc: { k1: 6 } });
+  assert.match(h, /Fatura por mês/);
+  assert.equal(h.match(/class="col"/g).length, 2);          /* dez/26 a pagar e jan/27 com a parcela prevista */
+  assert.equal(h.match(/class="col"[^>]*data-hoje/g).length, 1);
+});
+test("onde gastei: categorias da fatura a pagar; o que não reconhece vai para Outros", () => {
+  const categoria = d => (d === "Loja a" ? "Comida/Fast Food" : "");
+  const h = telaCartao({ ...base, copia: copia([nubank]), venc: { k1: 6 }, categoria });
+  assert.match(h, /Onde gastei/);
+  assert.match(h, /Comida 67%/);
+  assert.match(h, /Outros 33%/);
 });
 test("sem dia de vencimento pede o dia; tocar na data abre o campo com o dia atual", () => {
   assert.match(telaCartao({ ...base, copia: copia([nubank]), venc: {} }), /Em que dia vence\?[\s\S]*data-venc="k1"/);
@@ -50,12 +79,16 @@ test("limite só de quem tem; faturas com etiqueta e valor do banco; parcelado; 
   const h = telaCartao({ ...base, copia: copia([nubank, inter]), venc: { k1: 6 } });
   assert.match(h, /livres de/);
   assert.equal(h.match(/class="cc-limite"/g).length, 1);
-  for (const s of ["passada", "a-pagar", "futura"]) assert.match(h, new RegExp(`data-sit="${s}"`));
-  assert.match(h, /valor do banco/);
+  for (const s of ["a-pagar", "futura"]) assert.match(h, new RegExp(`data-sit="${s}"`));
   assert.match(h, /parcela 2 de 3/);
   assert.match(h, /cc-prevista/);
   assert.match(h, /Atualizado há 2 h/);
   assert.match(h, /data-acao="atualizar-cartao"/);
+  const i = telaCartao({ ...base, copia: copia([nubank, inter]), venc: { k1: 6 }, sel: "k2" });
+  assert.doesNotMatch(i, /class="cc-limite"/);
+  assert.match(i, /data-sit="passada"/);
+  assert.match(i, /valor do banco/);
+  assert.doesNotMatch(i, /Parcelado/);
 });
 test("cartão sem compras: a fatura a pagar diz Nada nesta fatura (Review Focus 2)", () => {
   const h = telaCartao({ ...base, copia: copia([{ ...nubank, compras: [] }]), venc: { k1: 6 } });

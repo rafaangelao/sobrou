@@ -862,6 +862,17 @@ body.desfocando .din{filter:blur(6px)}
 .cc-prevista{opacity:.6}
 .cc-rodape{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:18px 2px 0;color:var(--tinta-3)}
 .cc-aviso{color:var(--alerta)}
+.cc-escolha{padding-top:0}
+.cc-escolha + .cc-total{text-align:left;margin:2px 0 12px;font-size:13px}
+.cc-cats .faixa{margin-top:12px}
+.cc-cats .faixa-pd,.cc-cats .pilula{cursor:default}
+.ano{margin-top:14px}
+.ano > summary{display:flex;align-items:baseline;gap:10px;padding:12px 4px;cursor:pointer;list-style:none;font-size:16px}
+.ano > summary::-webkit-details-marker{display:none}
+.ano > summary span{font-family:var(--fonte-num);color:var(--tinta-2)}
+.ano > summary::after{content:"Mostrar";margin-left:auto;font-size:13px;color:var(--marca);font-weight:600}
+.ano[open] > summary::after{content:"Esconder"}
+.ano > .meses{margin-top:4px}
 </style>
 </head>
 <body>

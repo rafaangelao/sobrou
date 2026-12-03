@@ -41,7 +41,7 @@ const CHAVE_DADOS = "painel-dinheiro:dados";
 const CHAVE_UI    = "painel-dinheiro:ui";
 
 let estado = null;
-let ui = { aba:"inicio", periodo:null, tipoForm:"gasto", cortes:{}, lote:null, busca:"", filtro:"tudo", bancoBrutos:null, bancoMsg:"", cartaoMsg:"", editarDia:null };
+let ui = { aba:"inicio", periodo:null, tipoForm:"gasto", cortes:{}, lote:null, busca:"", filtro:"tudo", bancoBrutos:null, bancoMsg:"", cartaoMsg:"", editarDia:null, cartaoSel:null, anosAbertos:{} };
 let ultimoNovo = "";
 let sujo = false, publicando = false, falhou = false, timerSync = 0, mudancas = 0;
 let usuario = null;
@@ -382,14 +382,23 @@ function abaFixas(){
       <div>${pend.map(fxHTML).join("")}</div>
     </section>` : "";
 
-  const cartoes = porMes.map(({ m, ocs, r }) => `
+  const cartao = ({ m, ocs, r }) => `
     <section class="cartao mes">
       <h3>${rotuloMes(m)} <span>${brl(r.total)}</span></h3>
       <div class="pe-mes">${ocs.length ? `pago ${brl(r.pago)} · falta ${brl(r.aPagar)}` : "nada previsto"}</div>
       <div>${ocs.map(fxHTML).join("")}</div>
-    </section>`).join("");
+    </section>`;
+  /* um bloco recolhível por ano: o ano de hoje abre, os outros ficam fechados até o Rafael abrir */
+  const anos = [...new Set(meses.map(m => m.slice(0, 4)))].map(a => {
+    const doAno = porMes.filter(x => x.m.startsWith(a));
+    const aberto = ui.anosAbertos[a] ?? a === hj.slice(0, 4);
+    return `<details class="ano" data-ano="${a}"${aberto ? " open" : ""}>
+      <summary><b>${a}</b><span>${brl(doAno.reduce((t, x) => t + x.r.total, 0))}</span></summary>
+      <div class="meses">${doAno.map(cartao).join("")}</div>
+    </details>`;
+  }).join("");
 
-  return faixa + blocoPend + `<div class="meses">${cartoes}</div>` + blocoCadastradas(botao);
+  return blocoCadastradas(botao) + blocoPend + faixa + anos;
 }
 
 function fxHTML(o){
@@ -424,6 +433,7 @@ function blocoCadastradas(botao){
   return `
     <section class="cartao">
       <h2>Suas fixas e parcelas <small>${ls.length} cadastrada${ls.length === 1 ? "" : "s"}</small></h2>
+      <div style="margin:12px 0 4px">${botao}</div>
       <div class="lista">${ls.map(f => `
         <div class="item">
           <i class="pastilha" style="--c:${corDe(f.categoria)}"></i>
@@ -434,7 +444,6 @@ function blocoCadastradas(botao){
             <button class="icone perigo" type="button" data-acao="apagar-fixa" data-id="${f.id}" aria-label="Apagar ${esc(f.nome)}">${ICONE_APAGAR}</button>
           </span>
         </div>`).join("")}</div>
-      <div style="margin-top:14px">${botao}</div>
     </section>`;
 }
 
@@ -947,7 +956,7 @@ const TELAS = {
   conta:      () => voltarMais() + telaConta({ email: usuario?.email || "", estado: textoEstado() }),
   cartao:     () => voltarMais() + telaCartao({ copia: lerCopia(lerLocal(CHAVE_CARTAO)), venc: lerLocal(CHAVE_VENC) || {}, hoje: hoje(),
                                                 agora: Date.now(), logado: !!usuario, msg: [ui.cartaoMsg, ui.bancoMsg].filter(Boolean).join(" "),
-                                                editando: ui.editarDia }),
+                                                editando: ui.editarDia, sel: ui.cartaoSel, categoria: d => classificar(d).categoria }),
 };
 
 /* a barra é montada uma vez só: assim o destaque desliza em vez de piscar */
@@ -971,6 +980,8 @@ function pintarBarra(){
   });
 }
 LARGO.addEventListener("change", pintarBarra);
+/* "toggle" não sobe pela árvore: escuta na captura e guarda qual ano das Fixas ficou aberto, para o render seguinte respeitar */
+document.addEventListener("toggle", e => { if (e.target.matches?.("details.ano")) ui.anosAbertos[e.target.dataset.ano] = e.target.open; }, true);
 
 /* embrulha todo "R$ 12,34" solto num .din para o modo "esconder valores" */
 const RE_RS = /[−+-]?R\$\s?(?:\d{1,3}(?:\.\d{3})*,\d{2}|\d+,\dk)/g;
@@ -1459,6 +1470,9 @@ document.addEventListener("click", ev => {
     case "atualizar-cartao":
       if (!navigator.onLine){ ui.cartaoMsg = "Não consegui atualizar agora."; render(); }
       else buscarDoBanco(true, false);
+      break;
+    case "ver-cartao":
+      ui.cartaoSel = alvo.dataset.id; ui.editarDia = null; render();
       break;
     case "dia-cartao":
       ui.editarDia = alvo.dataset.id; render();
