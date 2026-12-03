@@ -1715,7 +1715,8 @@ function esconderEntrar(){ $("#entrar").classList.add("oculto"); }
 
 async function entrou(u){
   usuario = u;
-  if (ui.aba === "conta") render();
+  /* a tela foi desenhada antes de saber quem entrou; a Importar só redesenha se nada foi colado nela */
+  if (ui.aba === "conta" || (ui.aba === "importar" && !ui.lote && !$("#txt-extrato")?.value)) render();
   esconderEntrar();
   pintarEstado();
   await sincronizar();
