@@ -45,3 +45,16 @@ export function marcarRecusadas(lote, estado, agora){
 }
 
 export const deveBuscar =(ultimaEm, agora) => !ultimaEm || agora - ultimaEm >= INTERVALO_BUSCA;
+
+/* "hoje às 06:10", "ontem às 22:30" ou "em 01/12 às 09:00", no horário de São Paulo */
+export function quandoAtualizou(iso, agora){
+  const t = Date.parse(iso || "");
+  if (!Number.isFinite(t)) return "";
+  const sp = { timeZone: "America/Sao_Paulo" };
+  const dia = ms => new Date(ms).toLocaleDateString("sv-SE", sp);
+  const hora = new Date(t).toLocaleTimeString("pt-BR", { ...sp, hour: "2-digit", minute: "2-digit" });
+  const d = dia(t);
+  if (d === dia(agora)) return "hoje às " + hora;
+  if (d === dia(agora - 864e5)) return "ontem às " + hora;
+  return `em ${d.slice(8)}/${d.slice(5, 7)} às ${hora}`;
+}

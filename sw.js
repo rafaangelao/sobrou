@@ -3,7 +3,7 @@
    na hora) e só usa a cópia guardada quando está offline.
    Fontes e a biblioteca do Supabase: têm versão fixa, então a cópia guardada vale.
    O que vai para o Supabase (dados e login) e para /api/ (extrato do banco) nunca passa por aqui. */
-const CACHE = "painel-v7";
+const CACHE = "painel-v8";
 const BASE = [
   "/", "/manifest.webmanifest",
   "/js/painel.js", "/js/base.js", "/js/banco.js", "/js/cartao.js", "/js/config.js", "/js/fixas.js", "/js/juntar.js",

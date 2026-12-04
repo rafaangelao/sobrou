@@ -55,13 +55,14 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
       } catch (e){ console.error("banco: faturas", e.message); return []; }
     };
 
-    const transacoes = [], avisos = [], cartoes = [];
+    const transacoes = [], avisos = [], cartoes = [], datas = [];
     for (const itemId of PLUGGY_ITEM_IDS.split(",").map(s => s.trim()).filter(Boolean)){
       const item = await pegar("/items/" + encodeURIComponent(itemId));
       if (VENCIDO.includes(item.status)){
         avisos.push({ banco: item.connector?.name || "banco", problema: "autorizacao-vencida" });
         continue;
       }
+      if (item.lastUpdatedAt) datas.push(item.lastUpdatedAt);   /* quando o Meu Pluggy copiou do banco pela última vez */
       const contas = (await pegar("/accounts?itemId=" + encodeURIComponent(itemId))).results || [];
       for (const c of contas.filter(c => c.type === "BANK" || c.type === "CREDIT")){
         const credito = c.type === "CREDIT", compras = [];
@@ -85,7 +86,8 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
           disponivel: c.creditData?.availableCreditLimit ?? null, janelaDe: longe, fechadas: await fechadasDe(c.id), compras });
       }
     }
-    return json(200, { transacoes, avisos, cartoes });
+    /* o mais antigo: é o que explica um lançamento que ainda não chegou */
+    return json(200, { transacoes, avisos, cartoes, bancoEm: datas.sort()[0] || null });
   } catch (e){
     console.error("banco: falhou", e.message);
     return json(502, { erro: "pluggy", mensagem: "Não consegui falar com o banco agora." });

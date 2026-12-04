@@ -110,3 +110,6 @@ test("mensagem de erro e cópia sem cartão", () => {
   assert.match(telaCartao({ ...base, copia: copia([nubank]), venc: {}, msg: "Não consegui atualizar agora." }), /Não consegui atualizar agora\./);
   assert.match(telaCartao({ ...base, copia: copia([]), venc: {} }), /Nenhum cartão de crédito/);
 });
+test("rodapé diz quando o Meu Pluggy atualizou o banco", () => {
+  assert.match(telaCartao({ ...base, copia: copia([nubank]), venc: { k1: 6 }, banco: "hoje às 06:10" }), /Atualizado há 2 h · banco hoje às 06:10/);
+});

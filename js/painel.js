@@ -12,7 +12,7 @@ import { porCategoria, NAO_CORTAR } from "./raiox.js";
 import { semMovimento, desenharFaixa, botaoCheck, comTransicao, arrastarParaFechar, ligarArrastarLinhas, trocarComDesfoque } from "./movimento.js";
 import { lerLinha } from "./rapido.js";
 import * as nuvem from "./nuvem.js";
-import { paraBrutos, soNovos, deveBuscar, marcarRecusadas } from "./banco.js";
+import { paraBrutos, soNovos, deveBuscar, marcarRecusadas, quandoAtualizou } from "./banco.js";
 import { lerCopia, diaValido, juntarCopia } from "./cartao.js";
 import { novoCodigo, urlDeRetorno, codigoDaUrl, pedidoValido } from "./pareamento.js";
 import { sincronizar as sincronizarCom } from "./sincronia.js";
@@ -47,7 +47,7 @@ let sujo = false, publicando = false, falhou = false, timerSync = 0, mudancas = 
 let usuario = null;
 let ultimoToqueFixa = 0;   /* "Paguei" e "Desfazer" trocam de lugar: um toque duplo não pode pagar e desfazer */
 const CHAVE_BANCO = "sobrou:bancoEm";
-const CHAVE_CARTAO = "sobrou:cartao", CHAVE_VENC = "sobrou:cartaoVenc";   /* só neste aparelho, nunca na nuvem */
+const CHAVE_CARTAO = "sobrou:cartao", CHAVE_VENC = "sobrou:cartaoVenc", CHAVE_SYNC = "sobrou:bancoSync";   /* só neste aparelho, nunca na nuvem */
 let bancoDesligado = false, buscandoBanco = false;
 
 function lerLocal(chave){ try { const t = localStorage.getItem(chave); return t ? JSON.parse(t) : null; } catch { return null; } }
@@ -767,6 +767,7 @@ async function buscarDoBanco(manual = false, conferir = true){
     }
     ui.bancoMsg = (r.avisos || []).map(a => `A autorização do ${a.banco} venceu. Renove no Meu Pluggy.`).join(" ");
     ui.cartaoMsg = "";
+    if (r.bancoEm) gravarLocal(CHAVE_SYNC, r.bancoEm);
     if (Array.isArray(r.cartoes)) gravarLocal(CHAVE_CARTAO, juntarCopia(lerLocal(CHAVE_CARTAO), r.cartoes, agora, !!r.avisos?.length));
     ui.bancoBrutos = paraBrutos(r.transacoes);
     if (manual && conferir){
@@ -943,11 +944,13 @@ function fixasAPagar(){
            ateDia: Math.max(...ocs.map(o => +o.vencimento.slice(8))) };
 }
 
+/* banco desligado não mostra hora velha de quando estava ligado */
+const bancoSync = () => (bancoDesligado ? "" : quandoAtualizou(lerLocal(CHAVE_SYNC), Date.now()));
 const TELAS = {
   inicio:     () => telaInicio({ lancamentos: estado.lancamentos, periodo: ui.periodo, hoje: hoje(), fixas: fixasAPagar(),
                                  banco: novosDoBanco() }),
   extrato:    () => (ui.filtro = filtroValido(doPeriodo(), ui.filtro), telaExtrato({ itens: doPeriodo(), hoje: hoje(), busca: ui.busca, filtro: ui.filtro,
-                                  rotuloPeriodo: ui.periodo === "tudo" ? "ainda" : "em " + MESES[+ui.periodo.slice(5) - 1] })),
+                                  rotuloPeriodo: ui.periodo === "tudo" ? "ainda" : "em " + MESES[+ui.periodo.slice(5) - 1], banco: bancoSync() })),
   fixas:      () => abaFixas(),
   mais:       () => telaMais({ cartao: !bancoDesligado }),
   economizar: () => voltarMais() + abaEconomizar(),
@@ -956,7 +959,8 @@ const TELAS = {
   conta:      () => voltarMais() + telaConta({ email: usuario?.email || "", estado: textoEstado() }),
   cartao:     () => voltarMais() + telaCartao({ copia: lerCopia(lerLocal(CHAVE_CARTAO)), venc: lerLocal(CHAVE_VENC) || {}, hoje: hoje(),
                                                 agora: Date.now(), logado: !!usuario, msg: [ui.cartaoMsg, ui.bancoMsg].filter(Boolean).join(" "),
-                                                editando: ui.editarDia, sel: ui.cartaoSel, categoria: d => classificar(d).categoria }),
+                                                editando: ui.editarDia, sel: ui.cartaoSel, categoria: d => classificar(d).categoria,
+                                                banco: bancoSync() }),
 };
 
 /* a barra é montada uma vez só: assim o destaque desliza em vez de piscar */

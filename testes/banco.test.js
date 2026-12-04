@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { paraBrutos, soNovos, deveBuscar, marcarRecusadas, INTERVALO_BUSCA } from "../js/banco.js";
+import { paraBrutos, soNovos, deveBuscar, marcarRecusadas, INTERVALO_BUSCA, quandoAtualizou } from "../js/banco.js";
 import { estadoVazio } from "../js/juntar.js";
 
 const T = (id, tipo, conta, valor, descricao = "Loja", data = "2026-12-01") => ({ id, data, descricao, valor, tipo, conta });
@@ -75,4 +75,13 @@ test("marcarRecusadas: só linha do banco desmarcada vira recusa", () => {
   assert.equal(marcarRecusadas(lote, e, 9), 2);
   assert.deepEqual(e.apagados, { "banco:a": 9, "banco:c": 9 });
   assert.equal(marcarRecusadas(null, e, 9), 0);
+});
+
+test("quandoAtualizou: hoje, ontem ou a data, na hora de São Paulo", () => {
+  const agora = Date.parse("2026-12-04T16:00:00Z");   /* 13h em São Paulo */
+  assert.equal(quandoAtualizou("2026-12-04T09:10:00.000Z", agora), "hoje às 06:10");
+  assert.equal(quandoAtualizou("2026-12-04T01:30:00.000Z", agora), "ontem às 22:30");   /* 01:30 UTC ainda é dia 3 no Brasil */
+  assert.equal(quandoAtualizou("2026-12-01T12:00:00.000Z", agora), "em 01/12 às 09:00");
+  assert.equal(quandoAtualizou(null, agora), "");
+  assert.equal(quandoAtualizou("lixo", agora), "");
 });

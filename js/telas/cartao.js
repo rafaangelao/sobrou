@@ -49,13 +49,13 @@ function ondeGastei(compras, categoria){
     <div class="pilulas">${fx.map(s => `<span class="pilula"><i style="--c:${s.cor}"></i>${esc(nomeCurto(s.nome))} ${pctTxt(s.pct)}</span>`).join("")}</div></section>`;
 }
 
-export function telaCartao({ copia, venc = {}, hoje, agora, logado, msg = "", editando = null, sel = null, categoria = () => "" }){
+export function telaCartao({ copia, venc = {}, hoje, agora, logado, msg = "", editando = null, sel = null, categoria = () => "", banco = "" }){
   const aviso = msg ? `<p class="sub cc-aviso">${esc(msg)}</p>` : "";
   if (!copia) return `<section class="convite"><h2>Ainda não busquei seu cartão</h2>${aviso}${logado
     ? `<button class="btn btn-forte" type="button" data-acao="atualizar-cartao">Buscar agora</button>`
     : `<p>Entre na sua conta para ver o cartão.</p><button class="btn btn-forte" type="button" data-acao="ir" data-aba="conta">Conta e nuvem</button>`}</section>`;
 
-  const rodape = `<div class="cc-rodape"><small>Atualizado ${haQuanto(copia.em, agora)}</small>${logado
+  const rodape = `<div class="cc-rodape"><small>Atualizado ${haQuanto(copia.em, agora)}${banco ? ` · banco ${esc(banco)}` : ""}</small>${logado
     ? `<button class="btn" type="button" data-acao="atualizar-cartao">Atualizar</button>`
     : `<button class="btn" type="button" data-acao="ir" data-aba="conta">Entre para atualizar</button>`}</div>`;
   if (!copia.cartoes.length) return `${aviso}<section class="convite"><h2>Nenhum cartão de crédito</h2>

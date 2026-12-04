@@ -56,15 +56,17 @@ export function filtroValido(itens, filtro = "tudo"){
   return itens.some(l => l.tipo === "gasto" && (l.categoria || "Outros") === filtro.slice(4)) ? filtro : "tudo";
 }
 
-export function telaExtrato({ itens, hoje, busca = "", filtro = "tudo", rotuloPeriodo = "" }){
-  if (!itens.length) return `<section class="convite"><h2>Nada lançado ${esc(rotuloPeriodo)}</h2>
+export function telaExtrato({ itens, hoje, busca = "", filtro = "tudo", rotuloPeriodo = "", banco = "" }){
+  /* o que não chegou ainda costuma ser o Meu Pluggy que não copiou do banco: a hora mostra isso */
+  const bancoEm = banco ? `<p class="sub banco-em">Banco atualizado ${esc(banco)} pelo Meu Pluggy</p>` : "";
+  if (!itens.length) return bancoEm + `<section class="convite"><h2>Nada lançado ${esc(rotuloPeriodo)}</h2>
     <p>Toque no + para lançar um gasto ou um recebimento.</p>
     <button class="btn btn-forte" type="button" data-acao="lancar">Lançar agora</button></section>`;
   const cats = [...new Set(itens.filter(l => l.tipo === "gasto").map(l => l.categoria || "Outros"))];
   filtro = filtroValido(itens, filtro);
   const chips = [["tudo", "Tudo"], ["saidas", "Saídas"], ["entradas", "Entradas"], ...cats.map(c => ["cat:" + c, nomeCurto(c)])]
     .map(([f, r]) => `<button type="button" class="chip-f" data-acao="filtro" data-f="${esc(f)}" aria-pressed="${f === filtro}">${esc(r)}</button>`).join("");
-  return `<div class="busca">${iconeUI("busca", 18)}<input id="busca-extrato" type="search" value="${esc(busca)}" placeholder="Buscar ifood, mercado…" aria-label="Buscar no extrato" autocomplete="off" enterkeyhint="search"></div>
+  return bancoEm + `<div class="busca">${iconeUI("busca", 18)}<input id="busca-extrato" type="search" value="${esc(busca)}" placeholder="Buscar ifood, mercado…" aria-label="Buscar no extrato" autocomplete="off" enterkeyhint="search"></div>
     <div class="chips-f">${chips}</div>
     <div id="extrato-lista">${listaExtrato(filtrarExtrato(itens, { busca, filtro }), hoje, busca)}</div>`;
 }

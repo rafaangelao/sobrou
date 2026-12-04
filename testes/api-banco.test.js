@@ -78,7 +78,7 @@ test("desde: respeita o pedido e nunca passa de 90 dias", async () => {
 test("autorização vencida vira aviso e o item é pulado", async () => {
   const { f } = feliz({ "https://api.pluggy.ai/items/item1": resp({ id: "item1", status: "LOGIN_ERROR", connector: { name: "Nubank" } }) });
   const j = await (await responder(pedido(), ENV, f, AGORA)).json();
-  assert.deepEqual(j, { transacoes: [], avisos: [{ banco: "Nubank", problema: "autorizacao-vencida" }], cartoes: [] });
+  assert.deepEqual(j, { transacoes: [], avisos: [{ banco: "Nubank", problema: "autorizacao-vencida" }], cartoes: [], bancoEm: null });
 });
 test("Pluggy fora do ar ou Supabase sem resposta: 502 com texto curto", async () => {
   const a = feliz({ "https://api.pluggy.ai/auth": resp({}, 500) });
@@ -124,4 +124,14 @@ test("cartão: /bills com erro não derruba a resposta", async () => {
   const j = await r.json();
   assert.equal(j.transacoes.length, 3);
   assert.deepEqual(j.cartoes.map(c => [c.id, c.nome, c.limite, c.fechadas]), [["c2", "", null, []]]);
+});
+test("bancoEm: quando o Meu Pluggy atualizou; com dois, vale o mais antigo; sem a data, null", async () => {
+  const item = (id, em) => resp({ id, status: "UPDATED", connector: { name: "MeuPluggy" }, ...(em ? { lastUpdatedAt: em } : {}) });
+  let { f } = feliz({ "https://api.pluggy.ai/items/item1": item("item1", "2026-12-02T09:10:00.000Z") });
+  assert.equal((await (await responder(pedido(), ENV, f, AGORA)).json()).bancoEm, "2026-12-02T09:10:00.000Z");
+  ({ f } = feliz({ "https://api.pluggy.ai/items/item1": item("item1", "2026-12-02T09:10:00.000Z"),
+                   "https://api.pluggy.ai/items/item2": item("item2", "2026-12-01T22:00:00.000Z") }));
+  assert.equal((await (await responder(pedido(), { ...ENV, PLUGGY_ITEM_IDS: "item1,item2" }, f, AGORA)).json()).bancoEm, "2026-12-01T22:00:00.000Z");
+  ({ f } = feliz());
+  assert.equal((await (await responder(pedido(), ENV, f, AGORA)).json()).bancoEm, null);
 });

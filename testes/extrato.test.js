@@ -55,3 +55,9 @@ test("filtro de categoria que não existe no mês volta para Tudo (a busca usa o
   assert.equal(filtroValido(ITENS, "entradas"), "entradas");
   assert.equal(filtroValido([], "cat:Saúde"), "tudo");
 });
+test("mostra quando o Meu Pluggy atualizou o banco, também com o extrato vazio; sem banco, nada", () => {
+  const com = telaExtrato({ itens: ITENS, hoje: "2026-11-09", banco: "hoje às 06:10" });
+  assert.match(com, /Banco atualizado hoje às 06:10 pelo Meu Pluggy/);
+  assert.match(telaExtrato({ itens: [], hoje: "2026-11-09", rotuloPeriodo: "em novembro", banco: "ontem às 22:30" }), /Banco atualizado ontem às 22:30/);
+  assert.doesNotMatch(telaExtrato({ itens: ITENS, hoje: "2026-11-09" }), /Banco atualizado/);
+});
