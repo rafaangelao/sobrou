@@ -53,8 +53,14 @@ function avisoBanco(n){
     ${iconeUI("importar", 18)}<span>${n} novo${n === 1 ? "" : "s"} do banco · Conferir</span>${iconeUI("seta", 16)}</button>`;
 }
 
-export function telaInicio({ banco = 0, ...resto }){
-  return avisoBanco(banco) + raioX(resto);
+/* saldo de verdade das contas (Meu Pluggy), ao lado do "Sobrou", que é só entrou − saiu do que foi lançado */
+function naConta(saldo, saldoEm){
+  if (!Number.isFinite(saldo)) return "";
+  return `<p class="na-conta">Na sua conta: ${din(saldo)}${saldoEm ? `<small> · banco ${esc(saldoEm)}</small>` : ""}</p>`;
+}
+
+export function telaInicio({ banco = 0, saldo = null, saldoEm = "", ...resto }){
+  return avisoBanco(banco) + naConta(saldo, saldoEm) + raioX(resto);
 }
 
 function raioX({ lancamentos, periodo, hoje, fixas = null }){

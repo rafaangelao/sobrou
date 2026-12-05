@@ -47,7 +47,7 @@ let sujo = false, publicando = false, falhou = false, timerSync = 0, mudancas = 
 let usuario = null;
 let ultimoToqueFixa = 0;   /* "Paguei" e "Desfazer" trocam de lugar: um toque duplo não pode pagar e desfazer */
 const CHAVE_BANCO = "sobrou:bancoEm";
-const CHAVE_CARTAO = "sobrou:cartao", CHAVE_VENC = "sobrou:cartaoVenc", CHAVE_SYNC = "sobrou:bancoSync";   /* só neste aparelho, nunca na nuvem */
+const CHAVE_CARTAO = "sobrou:cartao", CHAVE_VENC = "sobrou:cartaoVenc", CHAVE_SYNC = "sobrou:bancoSync", CHAVE_SALDO = "sobrou:saldo";   /* só neste aparelho, nunca na nuvem */
 let bancoDesligado = false, buscandoBanco = false;
 
 function lerLocal(chave){ try { const t = localStorage.getItem(chave); return t ? JSON.parse(t) : null; } catch { return null; } }
@@ -768,6 +768,7 @@ async function buscarDoBanco(manual = false, conferir = true){
     ui.bancoMsg = (r.avisos || []).map(a => `A autorização do ${a.banco} venceu. Renove no Meu Pluggy.`).join(" ");
     ui.cartaoMsg = "";
     if (r.bancoEm) gravarLocal(CHAVE_SYNC, r.bancoEm);
+    if (Number.isFinite(r.saldo)) gravarLocal(CHAVE_SALDO, r.saldo);
     if (Array.isArray(r.cartoes)) gravarLocal(CHAVE_CARTAO, juntarCopia(lerLocal(CHAVE_CARTAO), r.cartoes, agora, !!r.avisos?.length));
     ui.bancoBrutos = paraBrutos(r.transacoes);
     if (manual && conferir){
@@ -948,7 +949,7 @@ function fixasAPagar(){
 const bancoSync = () => (bancoDesligado ? "" : quandoAtualizou(lerLocal(CHAVE_SYNC), Date.now()));
 const TELAS = {
   inicio:     () => telaInicio({ lancamentos: estado.lancamentos, periodo: ui.periodo, hoje: hoje(), fixas: fixasAPagar(),
-                                 banco: novosDoBanco() }),
+                                 banco: novosDoBanco(), saldo: bancoDesligado ? null : lerLocal(CHAVE_SALDO), saldoEm: bancoSync() }),
   extrato:    () => (ui.filtro = filtroValido(doPeriodo(), ui.filtro), telaExtrato({ itens: doPeriodo(), hoje: hoje(), busca: ui.busca, filtro: ui.filtro,
                                   rotuloPeriodo: ui.periodo === "tudo" ? "ainda" : "em " + MESES[+ui.periodo.slice(5) - 1], banco: bancoSync() })),
   fixas:      () => abaFixas(),

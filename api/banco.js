@@ -55,7 +55,7 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
       } catch (e){ console.error("banco: faturas", e.message); return []; }
     };
 
-    const transacoes = [], avisos = [], cartoes = [], datas = [];
+    const transacoes = [], avisos = [], cartoes = [], datas = [], saldos = [];
     for (const itemId of PLUGGY_ITEM_IDS.split(",").map(s => s.trim()).filter(Boolean)){
       const item = await pegar("/items/" + encodeURIComponent(itemId));
       if (VENCIDO.includes(item.status)){
@@ -66,6 +66,7 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
       const contas = (await pegar("/accounts?itemId=" + encodeURIComponent(itemId))).results || [];
       for (const c of contas.filter(c => c.type === "BANK" || c.type === "CREDIT")){
         const credito = c.type === "CREDIT", compras = [];
+        if (!credito && c.balance != null && Number.isFinite(Number(c.balance))) saldos.push(Number(c.balance));
         /* o /transactions antigo dá 410 para aplicação nova: o v2 pagina por cursor, e `next` já vem pronto para colar */
         let q = `?accountId=${encodeURIComponent(c.id)}&dateFrom=${credito ? longe : from}&dateTo=${to}`;
         for (let n = 0; q && n < MAX_PAGINAS; n++){
@@ -87,7 +88,8 @@ export async function responder(request, env, f = fetch, agora = Date.now()){
       }
     }
     /* o mais antigo: é o que explica um lançamento que ainda não chegou */
-    return json(200, { transacoes, avisos, cartoes, bancoEm: datas.sort()[0] || null });
+    return json(200, { transacoes, avisos, cartoes, bancoEm: datas.sort()[0] || null,
+      saldo: saldos.length ? Math.round(saldos.reduce((t, v) => t + v, 0) * 100) / 100 : null });
   } catch (e){
     console.error("banco: falhou", e.message);
     return json(502, { erro: "pluggy", mensagem: "Não consegui falar com o banco agora." });

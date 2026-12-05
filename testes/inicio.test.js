@@ -89,3 +89,12 @@ test("pílula do banco: some com zero e aparece até em mês vazio", () => {
   assert.doesNotMatch(tela(), /conferir-banco/);
   assert.match(telaInicio({ lancamentos: [], periodo: "2026-11", hoje: HOJE, banco: 2 }), /2 novos do banco/);
 });
+test("saldo da conta no topo, com a hora do banco, mesmo sem lançamento; sem saldo, nada", () => {
+  const h = tela({ saldo: 3718.55, saldoEm: "hoje às 06:10" });
+  assert.match(h, /Na sua conta/);
+  assert.ok(h.includes(brl(3718.55)));
+  assert.match(h, /banco hoje às 06:10/);
+  assert.match(telaInicio({ lancamentos: [], periodo: "2026-11", hoje: HOJE, fixas: null, saldo: 10 }), /Na sua conta/);
+  assert.doesNotMatch(tela(), /Na sua conta/);
+  assert.doesNotMatch(tela({ saldo: null }), /Na sua conta/);
+});

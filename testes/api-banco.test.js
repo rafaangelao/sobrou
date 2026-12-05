@@ -78,7 +78,7 @@ test("desde: respeita o pedido e nunca passa de 90 dias", async () => {
 test("autorização vencida vira aviso e o item é pulado", async () => {
   const { f } = feliz({ "https://api.pluggy.ai/items/item1": resp({ id: "item1", status: "LOGIN_ERROR", connector: { name: "Nubank" } }) });
   const j = await (await responder(pedido(), ENV, f, AGORA)).json();
-  assert.deepEqual(j, { transacoes: [], avisos: [{ banco: "Nubank", problema: "autorizacao-vencida" }], cartoes: [], bancoEm: null });
+  assert.deepEqual(j, { transacoes: [], avisos: [{ banco: "Nubank", problema: "autorizacao-vencida" }], cartoes: [], bancoEm: null, saldo: null });
 });
 test("Pluggy fora do ar ou Supabase sem resposta: 502 com texto curto", async () => {
   const a = feliz({ "https://api.pluggy.ai/auth": resp({}, 500) });
@@ -134,4 +134,14 @@ test("bancoEm: quando o Meu Pluggy atualizou; com dois, vale o mais antigo; sem 
   assert.equal((await (await responder(pedido(), { ...ENV, PLUGGY_ITEM_IDS: "item1,item2" }, f, AGORA)).json()).bancoEm, "2026-12-01T22:00:00.000Z");
   ({ f } = feliz());
   assert.equal((await (await responder(pedido(), ENV, f, AGORA)).json()).bancoEm, null);
+});
+test("saldo: soma o saldo das contas (não do cartão); sem saldo do banco, null", async () => {
+  const contas = lista => ({ "https://api.pluggy.ai/accounts": resp({ results: lista }) });
+  let { f } = feliz(contas([{ id: "c1", type: "BANK", balance: 3000.5 }, { id: "c2", type: "CREDIT", balance: 900 }]));
+  assert.equal((await (await responder(pedido(), ENV, f, AGORA)).json()).saldo, 3000.5);
+  ({ f } = feliz({ ...contas([{ id: "c1", type: "BANK", balance: 1000 }, { id: "c2", type: "CREDIT" }]),
+                   "https://api.pluggy.ai/items/item2": resp({ id: "item2", status: "UPDATED", connector: { name: "MeuPluggy" } }) }));
+  assert.equal((await (await responder(pedido(), { ...ENV, PLUGGY_ITEM_IDS: "item1,item2" }, f, AGORA)).json()).saldo, 2000);
+  ({ f } = feliz());
+  assert.equal((await (await responder(pedido(), ENV, f, AGORA)).json()).saldo, null);
 });
